@@ -104,4 +104,29 @@ describe('Q-style Calendar Todo Notebook Demo', () => {
     await user.click(screen.getByRole('button', { name: '打开设置与备份' }));
     expect(screen.getByText('手账设置与备份')).toBeInTheDocument();
   });
+
+  it('switches to Routine page, toggles weekday/weekend, and adds/checks/deletes slots', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: '作息表视图' }));
+    expect(screen.getByRole('heading', { name: 'MY ROUTINE' })).toBeInTheDocument();
+
+    // Switch to weekend template
+    await user.click(screen.getByRole('tab', { name: '周末' }));
+    expect(screen.getByText(/自然醒/)).toBeInTheDocument();
+
+    // Add a new routine slot
+    await user.type(screen.getByLabelText('作息事项内容'), '午后画小插画');
+    await user.click(screen.getByRole('button', { name: '添加作息' }));
+    expect(screen.getByText('午后画小插画')).toBeInTheDocument();
+
+    // Check it off
+    await user.click(screen.getByRole('button', { name: '作息打卡：午后画小插画' }));
+    expect(screen.getByRole('button', { name: '取消作息打卡：午后画小插画' })).toBeInTheDocument();
+
+    // Delete it
+    await user.click(screen.getByRole('button', { name: '删除作息：午后画小插画' }));
+    expect(screen.queryByText('午后画小插画')).not.toBeInTheDocument();
+  });
 });

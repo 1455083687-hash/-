@@ -1,10 +1,11 @@
-import type { DateKey, DiaryEntry, DiaryImage, TodoItem } from '../types/models';
+import type { DateKey, DiaryEntry, DiaryImage, RoutineSlot, TodoItem } from '../types/models';
 import { formatDateKey, getTodayDateKey, parseDateKey, shiftMonth } from '../utils/date';
 
 export interface DemoStoreState {
   diaries: Record<DateKey, DiaryEntry>;
   todos: TodoItem[];
   images: DiaryImage[];
+  routines: RoutineSlot[];
 }
 
 function makeDemoPhotoSvg(title: string, bg1: string, bg2: string, emoji: string): string {
@@ -232,5 +233,118 @@ export function createInitialMockData(todayKey: DateKey = getTodayDateKey()): De
     },
   ];
 
-  return { diaries, todos, images };
+  const routines: RoutineSlot[] = [
+    // Weekday routine
+    {
+      id: 'rt-w1',
+      plan: 'weekday',
+      startTime: '07:30',
+      endTime: '08:15',
+      title: '起床洗漱 + 吃元气早餐',
+      category: 'meal',
+      checkedToday: true,
+    },
+    {
+      id: 'rt-w2',
+      plan: 'weekday',
+      startTime: '09:00',
+      endTime: '12:00',
+      title: '上午专注工作 / 学习',
+      category: 'focus',
+      checkedToday: true,
+    },
+    {
+      id: 'rt-w3',
+      plan: 'weekday',
+      startTime: '12:00',
+      endTime: '13:30',
+      title: '午饭 + 小憩充电',
+      category: 'meal',
+      checkedToday: true,
+    },
+    {
+      id: 'rt-w4',
+      plan: 'weekday',
+      startTime: '14:00',
+      endTime: '18:00',
+      title: '下午任务推进 + 收尾整理',
+      category: 'focus',
+      checkedToday: false,
+    },
+    {
+      id: 'rt-w5',
+      plan: 'weekday',
+      startTime: '19:30',
+      endTime: '20:30',
+      title: '晚间散步 / 拉伸运动',
+      category: 'exercise',
+      checkedToday: false,
+    },
+    {
+      id: 'rt-w6',
+      plan: 'weekday',
+      startTime: '21:30',
+      endTime: '22:45',
+      title: '写手账日记 + 看书放松',
+      category: 'relax',
+      checkedToday: false,
+    },
+    {
+      id: 'rt-w7',
+      plan: 'weekday',
+      startTime: '23:00',
+      endTime: '07:30',
+      title: '放下手机，乖乖睡觉',
+      category: 'sleep',
+      checkedToday: false,
+    },
+    // Weekend routine
+    {
+      id: 'rt-e1',
+      plan: 'weekend',
+      startTime: '09:00',
+      endTime: '10:00',
+      title: '自然醒 + 慢悠悠吃早午餐',
+      category: 'meal',
+      checkedToday: true,
+    },
+    {
+      id: 'rt-e2',
+      plan: 'weekend',
+      startTime: '10:30',
+      endTime: '12:30',
+      title: '整理房间 + 泡一杯手冲咖啡',
+      category: 'relax',
+      checkedToday: false,
+    },
+    {
+      id: 'rt-e3',
+      plan: 'weekend',
+      startTime: '14:30',
+      endTime: '17:30',
+      title: '出门散步 / 喝奶茶 / 看展',
+      category: 'exercise',
+      checkedToday: false,
+    },
+    {
+      id: 'rt-e4',
+      plan: 'weekend',
+      startTime: '20:00',
+      endTime: '22:00',
+      title: '复盘本周手账 + 计划下周',
+      category: 'focus',
+      checkedToday: false,
+    },
+    {
+      id: 'rt-e5',
+      plan: 'weekend',
+      startTime: '23:30',
+      endTime: '09:00',
+      title: '睡前听歌 + 安心入眠',
+      category: 'sleep',
+      checkedToday: false,
+    },
+  ];
+
+  return { diaries, todos, images, routines };
 }

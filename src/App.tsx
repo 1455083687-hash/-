@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, CalendarDays, ChevronDown, FileDown, Menu } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronDown, Clock, FileDown, Menu } from 'lucide-react';
 import { CalendarPage } from './components/CalendarPage';
 import { DayDetailPage } from './components/DayDetailPage';
 import { MonthlyNotesPage } from './components/MonthlyNotesPage';
 import { PdfExportModal } from './components/PdfExportModal';
+import { RoutinePage } from './components/RoutinePage';
 import { SettingsModal } from './components/SettingsModal';
 import { YearOverviewModal } from './components/YearOverviewModal';
 import { createInitialMockData, type DemoStoreState } from './data/mockData';
-import type { DateKey, DiaryImage, TodoItem } from './types/models';
+import type { DateKey, DiaryImage, RoutineSlot, TodoItem } from './types/models';
 import { getTodayDateKey, parseDateKey, shiftDateKey, shiftMonth } from './utils/date';
 import { hashString } from './utils/image';
 
-type ActiveView = 'calendar' | 'day' | 'notes';
+type ActiveView = 'calendar' | 'day' | 'notes' | 'routine';
 
 export function App() {
   const todayKey = useMemo(() => getTodayDateKey(), []);
@@ -169,6 +170,38 @@ export function App() {
     }));
   };
 
+  const handleAddRoutine = (slot: Omit<RoutineSlot, 'id' | 'checkedToday'>) => {
+    const newSlot: RoutineSlot = {
+      ...slot,
+      id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      checkedToday: false,
+    };
+    setStore((prev) => ({ ...prev, routines: [...prev.routines, newSlot] }));
+  };
+
+  const handleUpdateRoutine = (id: string, patch: Partial<Omit<RoutineSlot, 'id'>>) => {
+    setStore((prev) => ({
+      ...prev,
+      routines: prev.routines.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    }));
+  };
+
+  const handleToggleRoutine = (id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      routines: prev.routines.map((r) =>
+        r.id === id ? { ...r, checkedToday: !r.checkedToday } : r
+      ),
+    }));
+  };
+
+  const handleDeleteRoutine = (id: string) => {
+    setStore((prev) => ({
+      ...prev,
+      routines: prev.routines.filter((r) => r.id !== id),
+    }));
+  };
+
   const handleExportJson = () => {
     const payload = {
       schemaVersion: 1,
@@ -176,6 +209,7 @@ export function App() {
       diaries: Object.values(store.diaries),
       todos: store.todos,
       images: store.images,
+      routines: store.routines,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -200,7 +234,7 @@ export function App() {
               onClick={() => setView('calendar')}
               aria-label="月历视图"
             >
-              <CalendarDays size={16} />
+              <CalendarDays size={15} />
               <span>月历</span>
             </button>
             <button
@@ -209,8 +243,17 @@ export function App() {
               onClick={() => setView('notes')}
               aria-label="月度 Notes 视图"
             >
-              <BookOpen size={16} />
+              <BookOpen size={15} />
               <span>Notes</span>
+            </button>
+            <button
+              type="button"
+              className={`top-tab-btn ${view === 'routine' ? 'is-active' : ''}`}
+              onClick={() => setView('routine')}
+              aria-label="作息表视图"
+            >
+              <Clock size={15} />
+              <span>作息</span>
             </button>
           </div>
 
@@ -300,6 +343,16 @@ export function App() {
                 todosByDate={todosByDate}
                 imagesByDate={imagesByDate}
                 onSelectDate={handleSelectDateFromNotes}
+              />
+            )}
+
+            {view === 'routine' && (
+              <RoutinePage
+                routines={store.routines}
+                onAddSlot={handleAddRoutine}
+                onUpdateSlot={handleUpdateRoutine}
+                onToggleSlot={handleToggleRoutine}
+                onDeleteSlot={handleDeleteRoutine}
               />
             )}
           </div>

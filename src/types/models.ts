@@ -47,6 +47,20 @@ export interface BackupPreview {
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+export type RoutinePlanType = 'weekday' | 'weekend';
+
+export type RoutineCategory = 'sleep' | 'meal' | 'focus' | 'exercise' | 'relax';
+
+export interface RoutineSlot {
+  id: string;
+  plan: RoutinePlanType;
+  startTime: string; // "HH:MM"
+  endTime: string; // "HH:MM"
+  title: string;
+  category: RoutineCategory;
+  checkedToday: boolean;
+}
+
 export type DayTodoState =
   | { kind: 'none'; total: 0; completed: 0 }
   | {

@@ -1382,10 +1382,239 @@ dialog::backdrop {
   display: block;
 }
 
+/* Routine (作息表) Page */
+.routine-plan-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: #efe7d6;
+  border: 1px solid #dfd3bd;
+}
+
+.plan-pill {
+  padding: 3px 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.plan-pill.is-active {
+  background: #fffdf7;
+  color: var(--leather-dark);
+  box-shadow: 0 1px 3px rgba(95, 58, 33, 0.14);
+}
+
+.routine-summary-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 254, 250, 0.85);
+  border: 1px solid #e5dac7;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.routine-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.routine-summary-sub {
+  font-weight: 400;
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.routine-color-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #efe8da;
+  gap: 2px;
+}
+
+.routine-color-segment {
+  height: 100%;
+  opacity: 0.82;
+  transition: width 0.25s ease;
+}
+
+.routine-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.routine-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.routine-legend-chip i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.routine-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(248, 242, 230, 0.72);
+  border: 1px dashed #d6c8b0;
+  margin-bottom: 14px;
+}
+
+.routine-form-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.routine-time-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.routine-time-input {
+  padding: 5px 7px;
+  border: 1.5px solid #e2d7c5;
+  border-radius: 8px;
+  background: #fffefb;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.routine-time-sep {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.routine-cat-select {
+  flex: 1;
+  min-width: 96px;
+  padding: 6px 8px;
+  border: 1.5px solid #e2d7c5;
+  border-radius: 8px;
+  background: #fffefb;
+  font-size: 12px;
+}
+
+.routine-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.routine-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 254, 250, 0.9);
+  border: 1px solid #e6dccb;
+  transition: opacity 0.2s ease, border-color 0.16s ease;
+}
+
+.routine-item.is-checked {
+  background: rgba(246, 241, 232, 0.65);
+  opacity: 0.78;
+}
+
+.routine-slot-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.routine-slot-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.routine-time-range {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--leather-dark);
+  font-variant-numeric: tabular-nums;
+}
+
+.routine-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.routine-slot-title {
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.routine-item.is-checked .routine-slot-title {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.routine-edit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.routine-edit-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 @media (max-width: 640px) {
   .top-bar-inner {
     max-width: 100%;
-    padding: 8px 10px;
+    padding: 8px 8px;
+    gap: 4px;
+  }
+  .top-tab-btn {
+    padding: 4px 7px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .top-tab-btn svg {
+    display: none;
+  }
+  .top-month-trigger {
+    padding: 4px 8px;
+    font-size: 15px;
   }
   .demo-ribbon {
     display: none;
