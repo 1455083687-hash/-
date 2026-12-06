@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { DateKey, DiaryEntry, TodoItem } from '../types/models';
-import { MAX_YEAR, MIN_YEAR, getMonthPrefix } from '../utils/date';
+import type { YearMonthSummary } from '../db/repository';
+import { MAX_YEAR, MIN_YEAR } from '../utils/date';
 import { ModalDialog } from './ModalDialog';
 
 interface YearOverviewModalProps {
@@ -8,8 +8,7 @@ interface YearOverviewModalProps {
   year: number;
   activeYear: number;
   activeMonth: number;
-  diaries: Record<DateKey, DiaryEntry>;
-  todos: TodoItem[];
+  summaries: YearMonthSummary[];
   onChangeBrowseYear: (year: number) => void;
   onSelectMonth: (year: number, month: number) => void;
   onClose: () => void;
@@ -20,22 +19,20 @@ export function YearOverviewModal({
   year,
   activeYear,
   activeMonth,
-  diaries,
-  todos,
+  summaries,
   onChangeBrowseYear,
   onSelectMonth,
   onClose,
 }: YearOverviewModalProps) {
-  const months = Array.from({ length: 12 }, (_, idx) => {
-    const m = idx + 1;
-    const prefix = getMonthPrefix(year, m);
-    const diaryDays = Object.values(diaries).filter(
-      (d) => d.date.startsWith(prefix) && (d.content.trim() || d.stickerId)
-    ).length;
-    const monthTodos = todos.filter((t) => t.date.startsWith(prefix));
-    const todoDone = monthTodos.filter((t) => t.completed).length;
-    return { month: m, diaryDays, todoTotal: monthTodos.length, todoDone };
-  });
+  const months: YearMonthSummary[] =
+    summaries.length === 12
+      ? summaries
+      : Array.from({ length: 12 }, (_, idx) => ({
+          month: idx + 1,
+          diaryDays: 0,
+          todoTotal: 0,
+          todoCompleted: 0,
+        }));
 
   return (
     <ModalDialog
@@ -83,7 +80,7 @@ export function YearOverviewModal({
               <span className="year-month-num">{item.month}月</span>
               <span className="year-month-meta">
                 {item.diaryDays > 0 || item.todoTotal > 0
-                  ? `记${item.diaryDays} · 办${item.todoDone}/${item.todoTotal}`
+                  ? `记${item.diaryDays} · 办${item.todoCompleted}/${item.todoTotal}`
                   : '空白手账'}
               </span>
             </button>

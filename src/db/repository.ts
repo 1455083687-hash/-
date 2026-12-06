@@ -1,5 +1,12 @@
-import type { DateKey, DiaryEntry, DiaryImage, TodoItem } from '../types/models';
-import { getMonthPrefix } from '../utils/date';
+import type {
+  DateKey,
+  DiaryEntry,
+  DiaryImage,
+  RoutineCheckin,
+  RoutineSlot,
+  TodoItem,
+} from '../types/models';
+import { getMonthPrefix, getTodayDateKey } from '../utils/date';
 import { db, isQuotaExceededError, StorageQuotaError, type QNotebookDB } from './database';
 
 export function generateId(): string {
@@ -7,6 +14,10 @@ export function generateId(): string {
     return crypto.randomUUID();
   }
   return `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function makeCheckinKey(date: DateKey, slotId: string): string {
+  return `${date}::${slotId}`;
 }
 
 async function runWrite<T>(fn: () => Promise<T>): Promise<T> {
@@ -20,6 +31,8 @@ async function runWrite<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+// --- Diaries ---
+
 export async function getDiary(
   date: DateKey,
   database: QNotebookDB = db
@@ -31,10 +44,9 @@ export async function saveDiary(
   entry: Omit<DiaryEntry, 'updatedAt'> & { updatedAt?: number },
   database: QNotebookDB = db
 ): Promise<DiaryEntry> {
-  const trimmed = entry.content;
   const next: DiaryEntry = {
     date: entry.date,
-    content: trimmed,
+    content: entry.content,
     stickerId: entry.stickerId ?? null,
     updatedAt: entry.updatedAt ?? Date.now(),
   };
@@ -47,6 +59,8 @@ export async function saveDiary(
     return next;
   });
 }
+
+// --- Todos ---
 
 export async function getTodosByDate(
   date: DateKey,
@@ -108,11 +122,18 @@ export async function deleteTodo(id: string, database: QNotebookDB = db): Promis
   });
 }
 
+// --- Images ---
+
 export async function getImagesByDate(
   date: DateKey,
   database: QNotebookDB = db
 ): Promise<DiaryImage[]> {
   return database.images.where('date').equals(date).sortBy('createdAt');
+}
+
+export async function getAllImagesDesc(database: QNotebookDB = db): Promise<DiaryImage[]> {
+  const all = await database.images.toArray();
+  return all.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function addDiaryImage(
@@ -135,6 +156,117 @@ export async function deleteDiaryImage(id: string, database: QNotebookDB = db): 
     await database.images.delete(id);
   });
 }
+
+export async function deleteDiaryImagesBatch(
+  ids: string[],
+  database: QNotebookDB = db
+): Promise<void> {
+  if (ids.length === 0) return;
+  return runWrite(async () => {
+    await database.images.bulkDelete(ids);
+  });
+}
+
+// --- Routines & Daily Checkins ---
+
+export async function getAllRoutineSlots(database: QNotebookDB = db): Promise<RoutineSlot[]> {
+  return database.routines.toArray();
+}
+
+export async function addRoutineSlot(
+  slot: Omit<RoutineSlot, 'id' | 'updatedAt'> & { id?: string; updatedAt?: number },
+  database: QNotebookDB = db
+): Promise<RoutineSlot> {
+  const cleanTitle = slot.title.trim();
+  if (!cleanTitle) throw new Error('作息事项内容不能为空');
+  if (slot.startTime === slot.endTime) {
+    throw new Error('开始时间与结束时间不能相同');
+  }
+  const record: RoutineSlot = {
+    ...slot,
+    id: slot.id ?? generateId(),
+    title: cleanTitle,
+    updatedAt: slot.updatedAt ?? Date.now(),
+  };
+  return runWrite(async () => {
+    await database.routines.add(record);
+    return record;
+  });
+}
+
+export async function updateRoutineSlot(
+  id: string,
+  patch: Partial<Omit<RoutineSlot, 'id'>>,
+  database: QNotebookDB = db
+): Promise<RoutineSlot | undefined> {
+  return runWrite(async () => {
+    const existing = await database.routines.get(id);
+    if (!existing) return undefined;
+    const nextTitle = patch.title !== undefined ? patch.title.trim() : existing.title;
+    if (!nextTitle) throw new Error('作息事项内容不能为空');
+    const nextStart = patch.startTime ?? existing.startTime;
+    const nextEnd = patch.endTime ?? existing.endTime;
+    if (nextStart === nextEnd) {
+      throw new Error('开始时间与结束时间不能相同');
+    }
+    const updated: RoutineSlot = {
+      ...existing,
+      ...patch,
+      title: nextTitle,
+      startTime: nextStart,
+      endTime: nextEnd,
+      updatedAt: Date.now(),
+    };
+    await database.routines.put(updated);
+    return updated;
+  });
+}
+
+/**
+ * Deletes a routine template slot and removes ONLY today's checkin for that slot,
+ * preserving historical (< today) checkin records per PRD 3.5.
+ */
+export async function deleteRoutineSlot(
+  id: string,
+  todayKey: DateKey = getTodayDateKey(),
+  database: QNotebookDB = db
+): Promise<void> {
+  return runWrite(async () => {
+    await database.transaction('rw', database.routines, database.routineCheckins, async () => {
+      await database.routines.delete(id);
+      await database.routineCheckins.delete(makeCheckinKey(todayKey, id));
+    });
+  });
+}
+
+export async function getRoutineCheckinsByDate(
+  date: DateKey,
+  database: QNotebookDB = db
+): Promise<RoutineCheckin[]> {
+  return database.routineCheckins.where('date').equals(date).toArray();
+}
+
+export async function toggleRoutineCheckin(
+  date: DateKey,
+  slotId: string,
+  database: QNotebookDB = db
+): Promise<RoutineCheckin> {
+  const key = makeCheckinKey(date, slotId);
+  return runWrite(async () => {
+    const existing = await database.routineCheckins.get(key);
+    const next: RoutineCheckin = {
+      key,
+      date,
+      slotId,
+      checked: existing ? !existing.checked : true,
+      updatedAt: Date.now(),
+    };
+    await database.routineCheckins.put(next);
+    return next;
+  });
+}
+
+// --- Aggregations ---
 
 export interface MonthDataSnapshot {
   diariesByDate: Record<DateKey, DiaryEntry>;
@@ -230,4 +362,19 @@ export async function getYearSummary(
   }
 
   return summaries;
+}
+
+export async function getDatabaseCounts(database: QNotebookDB = db): Promise<{
+  diaryCount: number;
+  todoCount: number;
+  imageCount: number;
+  routineCount: number;
+}> {
+  const [diaryCount, todoCount, imageCount, routineCount] = await Promise.all([
+    database.diaries.count(),
+    database.todos.count(),
+    database.images.count(),
+    database.routines.count(),
+  ]);
+  return { diaryCount, todoCount, imageCount, routineCount };
 }

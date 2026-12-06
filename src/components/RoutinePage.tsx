@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { RoutineCategory, RoutinePlanType, RoutineSlot } from '../types/models';
+import { getDefaultRoutinePlan } from '../utils/date';
 
 interface RoutinePageProps {
   routines: RoutineSlot[];
-  onAddSlot: (slot: Omit<RoutineSlot, 'id' | 'checkedToday'>) => void;
-  onUpdateSlot: (id: string, patch: Partial<Omit<RoutineSlot, 'id'>>) => void;
-  onToggleSlot: (id: string) => void;
-  onDeleteSlot: (id: string) => void;
+  todayCheckins: Record<string, boolean>;
+  defaultPlan?: RoutinePlanType;
+  onAddSlot: (slot: Omit<RoutineSlot, 'id' | 'updatedAt'>) => Promise<void>;
+  onUpdateSlot: (id: string, patch: Partial<Omit<RoutineSlot, 'id'>>) => Promise<void>;
+  onToggleSlot: (slotId: string) => Promise<void>;
+  onDeleteSlot: (id: string) => Promise<void>;
 }
 
 const CATEGORY_META: Record<
@@ -26,10 +29,10 @@ function parseMinutes(hhmm: string): number {
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
-function getDurationMinutes(startTime: string, endTime: string): number {
+export function getDurationMinutes(startTime: string, endTime: string): number {
   const s = parseMinutes(startTime);
   const e = parseMinutes(endTime);
-  if (e === s) return 30;
+  if (e === s) return 0;
   return e > s ? e - s : 24 * 60 - s + e;
 }
 
@@ -40,16 +43,20 @@ function formatHours(totalMinutes: number): string {
 
 export function RoutinePage({
   routines = [],
+  todayCheckins = {},
+  defaultPlan,
   onAddSlot,
   onUpdateSlot,
   onToggleSlot,
   onDeleteSlot,
 }: RoutinePageProps) {
-  const [plan, setPlan] = useState<RoutinePlanType>('weekday');
+  const [plan, setPlan] = useState<RoutinePlanType>(() => defaultPlan ?? getDefaultRoutinePlan());
   const [startTime, setStartTime] = useState('08:30');
-  const [endTime, setEndTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('09:30');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<RoutineCategory>('focus');
+  const [formError, setFormError] = useState<string | null>(null);
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editStart, setEditStart] = useState('');
@@ -61,7 +68,7 @@ export function RoutinePage({
       .sort((a, b) => parseMinutes(a.startTime) - parseMinutes(b.startTime));
   }, [routines, plan]);
 
-  const checkedCount = planSlots.filter((s) => s.checkedToday).length;
+  const checkedCount = planSlots.filter((s) => Boolean(todayCheckins[s.id])).length;
   const allChecked = planSlots.length > 0 && checkedCount === planSlots.length;
 
   const categoryTotals = useMemo(() => {
@@ -80,37 +87,58 @@ export function RoutinePage({
 
   const totalAllocated = Object.values(categoryTotals).reduce((a, b) => a + b, 0) || 1;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = title.trim();
     if (!clean) return;
-    onAddSlot({
-      plan,
-      startTime,
-      endTime,
-      title: clean,
-      category,
-    });
-    setTitle('');
+    if (startTime === endTime) {
+      setFormError('开始时间与结束时间不能相同');
+      return;
+    }
+    setFormError(null);
+    try {
+      await onAddSlot({
+        plan,
+        startTime,
+        endTime,
+        title: clean,
+        category,
+      });
+      setTitle('');
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : '添加作息失败');
+    }
   };
 
   const handleStartEdit = (slot: RoutineSlot) => {
+    setFormError(null);
     setEditingId(slot.id);
     setEditTitle(slot.title);
     setEditStart(slot.startTime);
     setEditEnd(slot.endTime);
   };
 
-  const handleCommitEdit = (id: string) => {
+  const handleCommitEdit = async (id: string) => {
     const clean = editTitle.trim();
-    if (clean) {
-      onUpdateSlot(id, {
+    if (!clean) {
+      setEditingId(null);
+      return;
+    }
+    if (editStart === editEnd) {
+      setFormError('开始时间与结束时间不能相同');
+      return;
+    }
+    setFormError(null);
+    try {
+      await onUpdateSlot(id, {
         title: clean,
         startTime: editStart || '08:00',
         endTime: editEnd || '09:00',
       });
+      setEditingId(null);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : '更新作息失败');
     }
-    setEditingId(null);
   };
 
   return (
@@ -147,11 +175,11 @@ export function RoutinePage({
         </div>
       </div>
 
-      {/* Visual 24h pastel bar & summary */}
+      {/* Visual pastel bar & summary */}
       <div className="routine-summary-card">
         <div className="routine-summary-top">
           <span>今日作息打卡：{checkedCount}/{planSlots.length}</span>
-          <span className="routine-summary-sub">按开始时间自动排序</span>
+          <span className="routine-summary-sub">支持跨午夜时段 · 按开始时间排序</span>
         </div>
         <div className="routine-color-bar" aria-hidden="true">
           {(Object.keys(CATEGORY_META) as RoutineCategory[]).map((cat) => {
@@ -185,7 +213,7 @@ export function RoutinePage({
       </div>
 
       {/* Quick-add routine form */}
-      <form className="routine-add-form" onSubmit={handleSubmit}>
+      <form className="routine-add-form" onSubmit={(e) => void handleSubmit(e)}>
         <div className="routine-form-row">
           <div className="routine-time-inputs">
             <input
@@ -232,6 +260,7 @@ export function RoutinePage({
             <span>添加</span>
           </button>
         </div>
+        {formError && <p className="inline-error-text">{formError}</p>}
       </form>
 
       {/* Timetable list */}
@@ -243,20 +272,21 @@ export function RoutinePage({
         <ul className="routine-list">
           {planSlots.map((slot) => {
             const meta = CATEGORY_META[slot.category];
+            const isChecked = Boolean(todayCheckins[slot.id]);
             const isEditing = editingId === slot.id;
             return (
               <li
                 key={slot.id}
-                className={`routine-item ${slot.checkedToday ? 'is-checked' : ''}`}
+                className={`routine-item ${isChecked ? 'is-checked' : ''}`}
               >
                 <button
                   type="button"
-                  className={`todo-checkbox ${slot.checkedToday ? 'is-checked' : ''}`}
-                  onClick={() => onToggleSlot(slot.id)}
-                  aria-label={slot.checkedToday ? `取消作息打卡：${slot.title}` : `作息打卡：${slot.title}`}
-                  aria-pressed={slot.checkedToday}
+                  className={`todo-checkbox ${isChecked ? 'is-checked' : ''}`}
+                  onClick={() => void onToggleSlot(slot.id)}
+                  aria-label={isChecked ? `取消作息打卡：${slot.title}` : `作息打卡：${slot.title}`}
+                  aria-pressed={isChecked}
                 >
-                  {slot.checkedToday && <Check size={13} strokeWidth={3} />}
+                  {isChecked && <Check size={13} strokeWidth={3} />}
                 </button>
 
                 <div className="routine-slot-body">
@@ -286,7 +316,7 @@ export function RoutinePage({
                           autoFocus
                           onChange={(e) => setEditTitle(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleCommitEdit(slot.id);
+                            if (e.key === 'Enter') void handleCommitEdit(slot.id);
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                           className="todo-edit-input"
@@ -294,7 +324,7 @@ export function RoutinePage({
                         <button
                           type="button"
                           className="today-pill-btn"
-                          onClick={() => handleCommitEdit(slot.id)}
+                          onClick={() => void handleCommitEdit(slot.id)}
                         >
                           保存
                         </button>
@@ -315,7 +345,7 @@ export function RoutinePage({
                       </div>
                       <span
                         className="routine-slot-title"
-                        onClick={() => onToggleSlot(slot.id)}
+                        onClick={() => void onToggleSlot(slot.id)}
                       >
                         {slot.title}
                       </span>
@@ -337,7 +367,7 @@ export function RoutinePage({
                       type="button"
                       className="icon-btn icon-btn-xs is-danger"
                       aria-label={`删除作息：${slot.title}`}
-                      onClick={() => onDeleteSlot(slot.id)}
+                      onClick={() => void onDeleteSlot(slot.id)}
                     >
                       <Trash2 size={13} />
                     </button>

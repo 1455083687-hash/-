@@ -465,6 +465,15 @@ button {
   background: rgba(200, 200, 200, 0.12);
 }
 
+.day-cell.is-out-of-range {
+  opacity: 0.18;
+  cursor: not-allowed;
+}
+
+.day-cell.is-out-of-range:hover {
+  background: transparent;
+}
+
 .day-cell.is-today {
   background: var(--accent-today-bg);
   box-shadow: inset 0 0 0 1.6px var(--accent-warm);
@@ -611,9 +620,14 @@ button {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.flip-nav-btn:hover {
-  background: #faeed9;
+.flip-nav-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
   color: var(--leather-dark);
+}
+
+.flip-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .notebook-brand-mark {
@@ -677,7 +691,147 @@ button {
 
 .save-status-pill.is-saving {
   background: var(--accent-soft);
-  color: #a66224;
+  color: var(--pill-text);
+}
+
+.save-status-pill.is-error {
+  background: #fdeae8;
+  color: var(--danger);
+}
+
+.save-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #fdeae8;
+  border: 1px solid #f4c6c2;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.save-error-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ghost-btn-xs {
+  padding: 2px 8px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+
+.storage-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.image-manager-box {
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--paper-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.image-manager-list {
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.image-manager-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.image-manager-row:hover {
+  background: var(--accent-soft);
+}
+
+.image-manager-thumb {
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--paper-line);
+}
+
+.image-manager-info {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.image-manager-info span {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.import-preview-card {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--paper-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.import-preview-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--leather-dark);
+}
+
+.import-diff-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.overwrite-confirm-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--danger);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-icon {
+  animation: spin 0.8s linear infinite;
 }
 
 .detail-section {

@@ -35,6 +35,7 @@ export interface CalendarCell {
   day: number; // 1-31
   isCurrentMonth: boolean;
   isToday: boolean;
+  isOutOfRange: boolean;
 }
 
 export function pad2(n: number): string {
@@ -130,23 +131,26 @@ export function getMonthGrid(
   const leadingCount = (firstDayOfWeek + 6) % 7; // Convert to Mon=0..Sun=6
   const daysInCurrent = getDaysInMonth(year, month);
 
-  const prev = shiftMonth(year, month, -1);
-  const daysInPrev = getDaysInMonth(prev.year, prev.month);
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const daysInPrev = getDaysInMonth(prevYear, prevMonth);
 
-  const next = shiftMonth(year, month, 1);
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
 
   const cells: CalendarCell[] = [];
 
   for (let i = leadingCount - 1; i >= 0; i--) {
     const day = daysInPrev - i;
-    const dateKey = formatDateKey(prev.year, prev.month, day);
+    const dateKey = formatDateKey(prevYear, prevMonth, day);
     cells.push({
       dateKey,
-      year: prev.year,
-      month: prev.month,
+      year: prevYear,
+      month: prevMonth,
       day,
       isCurrentMonth: false,
       isToday: dateKey === todayKey,
+      isOutOfRange: prevYear < MIN_YEAR || prevYear > MAX_YEAR,
     });
   }
 
@@ -159,24 +163,31 @@ export function getMonthGrid(
       day,
       isCurrentMonth: true,
       isToday: dateKey === todayKey,
+      isOutOfRange: year < MIN_YEAR || year > MAX_YEAR,
     });
   }
 
   const totalCells = cells.length <= 35 ? 35 : 42;
   const trailingCount = totalCells - cells.length;
   for (let day = 1; day <= trailingCount; day++) {
-    const dateKey = formatDateKey(next.year, next.month, day);
+    const dateKey = formatDateKey(nextYear, nextMonth, day);
     cells.push({
       dateKey,
-      year: next.year,
-      month: next.month,
+      year: nextYear,
+      month: nextMonth,
       day,
       isCurrentMonth: false,
       isToday: dateKey === todayKey,
+      isOutOfRange: nextYear < MIN_YEAR || nextYear > MAX_YEAR,
     });
   }
 
   return cells;
+}
+
+export function getDefaultRoutinePlan(now: Date = new Date()): 'weekday' | 'weekend' {
+  const day = now.getDay(); // 0=Sun, 6=Sat
+  return day === 0 || day === 6 ? 'weekend' : 'weekday';
 }
 
 export function formatShortDateLabel(dateKey: DateKey): string {

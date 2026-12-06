@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpen, CalendarDays, ChevronDown, Clock, FileDown, Menu } from 'lucide-react';
 import { CalendarPage } from './components/CalendarPage';
 import { DayDetailPage } from './components/DayDetailPage';
@@ -7,60 +7,137 @@ import { PdfExportModal } from './components/PdfExportModal';
 import { RoutinePage } from './components/RoutinePage';
 import { SettingsModal } from './components/SettingsModal';
 import { YearOverviewModal } from './components/YearOverviewModal';
-import { createInitialMockData, type DemoStoreState } from './data/mockData';
-import type { DateKey, DiaryImage, RoutineSlot, ThemeId, TodoItem } from './types/models';
+import { createSampleBackupPayload } from './data/mockData';
+import {
+  addDiaryImage,
+  addRoutineSlot,
+  addTodo,
+  deleteDiaryImage,
+  deleteRoutineSlot,
+  deleteTodo,
+  getAllRoutineSlots,
+  getDatabaseCounts,
+  getMonthData,
+  getRoutineCheckinsByDate,
+  getYearSummary,
+  saveDiary,
+  toggleRoutineCheckin,
+  updateRoutineSlot,
+  updateTodo,
+  type MonthDataSnapshot,
+  type YearMonthSummary,
+} from './db/repository';
+import type { DateKey, RoutineSlot, ThemeId } from './types/models';
+import { importBackupPayload } from './utils/backup';
 import { getTodayDateKey, parseDateKey, shiftDateKey, shiftMonth } from './utils/date';
-import { hashString } from './utils/image';
+import type { CompressedImageResult } from './utils/image';
 
 type ActiveView = 'calendar' | 'day' | 'notes' | 'routine';
+
+const THEME_STORAGE_KEY = 'q-notebook-theme';
 
 const THEME_META_COLOR: Record<ThemeId, string> = {
   sky: '#eef6fc',
   bordeaux: '#faf1f2',
 };
 
+function readSavedTheme(): ThemeId {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'sky' || saved === 'bordeaux') return saved;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'sky';
+}
+
+const EMPTY_MONTH: MonthDataSnapshot = {
+  diariesByDate: {},
+  todosByDate: {},
+  imagesByDate: {},
+};
+
 export function App() {
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const todayParts = useMemo(() => parseDateKey(todayKey), [todayKey]);
 
-  const [store, setStore] = useState<DemoStoreState>(() => createInitialMockData(todayKey));
-  const [theme, setTheme] = useState<ThemeId>('sky');
+  const [theme, setTheme] = useState<ThemeId>(readSavedTheme);
   const [view, setView] = useState<ActiveView>('calendar');
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', THEME_META_COLOR[theme]);
-    }
-  }, [theme]);
   const [year, setYear] = useState(todayParts.year);
   const [month, setMonth] = useState(todayParts.month);
   const [selectedDate, setSelectedDate] = useState<DateKey>(todayKey);
+
+  const [monthData, setMonthData] = useState<MonthDataSnapshot>(EMPTY_MONTH);
+  const [routines, setRoutines] = useState<RoutineSlot[]>([]);
+  const [todayCheckins, setTodayCheckins] = useState<Record<string, boolean>>({});
+  const [dbCounts, setDbCounts] = useState({ diaryCount: 0, todoCount: 0, imageCount: 0 });
 
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev' | null>(null);
   const [flipKey, setFlipKey] = useState(0);
 
   const [yearModalOpen, setYearModalOpen] = useState(false);
   const [browseYear, setBrowseYear] = useState(todayParts.year);
+  const [yearSummaries, setYearSummaries] = useState<YearMonthSummary[]>([]);
+
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
 
-  const todosByDate = useMemo(() => {
-    const map: Record<DateKey, TodoItem[]> = {};
-    for (const t of store.todos) {
-      (map[t.date] ??= []).push(t);
+  // Sync theme to documentElement, meta theme-color, and localStorage
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', THEME_META_COLOR[theme]);
     }
-    return map;
-  }, [store.todos]);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [theme]);
 
-  const imagesByDate = useMemo(() => {
-    const map: Record<DateKey, DiaryImage[]> = {};
-    for (const img of store.images) {
-      (map[img.date] ??= []).push(img);
+  const refreshMonthData = useCallback(async (targetY: number, targetM: number) => {
+    const [snapshot, counts] = await Promise.all([
+      getMonthData(targetY, targetM),
+      getDatabaseCounts(),
+    ]);
+    setMonthData(snapshot);
+    setDbCounts({
+      diaryCount: counts.diaryCount,
+      todoCount: counts.todoCount,
+      imageCount: counts.imageCount,
+    });
+  }, []);
+
+  const refreshRoutines = useCallback(async () => {
+    const [slots, checkins] = await Promise.all([
+      getAllRoutineSlots(),
+      getRoutineCheckinsByDate(todayKey),
+    ]);
+    setRoutines(slots);
+    const map: Record<string, boolean> = {};
+    for (const c of checkins) {
+      map[c.slotId] = c.checked;
     }
-    return map;
-  }, [store.images]);
+    setTodayCheckins(map);
+  }, [todayKey]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refreshMonthData(year, month), refreshRoutines()]);
+  }, [refreshMonthData, refreshRoutines, year, month]);
+
+  useEffect(() => {
+    void refreshMonthData(year, month);
+  }, [year, month, refreshMonthData]);
+
+  useEffect(() => {
+    void refreshRoutines();
+  }, [refreshRoutines]);
+
+  useEffect(() => {
+    if (!yearModalOpen) return;
+    void getYearSummary(browseYear).then(setYearSummaries);
+  }, [yearModalOpen, browseYear]);
 
   const handleShiftMonth = (delta: -1 | 1) => {
     const next = shiftMonth(year, month, delta);
@@ -109,144 +186,80 @@ export function App() {
     setMonth(parts.month);
   };
 
-  const handleSaveDiary = (dateKey: DateKey, content: string, stickerId: string | null) => {
-    setStore((prev) => {
-      const nextDiaries = { ...prev.diaries };
-      if (!content.trim() && !stickerId) {
-        delete nextDiaries[dateKey];
-      } else {
-        nextDiaries[dateKey] = {
-          date: dateKey,
-          content,
-          stickerId,
-          updatedAt: Date.now(),
-        };
-      }
-      return { ...prev, diaries: nextDiaries };
+  const handleSaveDiary = async (dateKey: DateKey, content: string) => {
+    await saveDiary({ date: dateKey, content, stickerId: null });
+    const parts = parseDateKey(dateKey);
+    await refreshMonthData(parts.year, parts.month);
+  };
+
+  const handleAddTodo = async (dateKey: DateKey, title: string) => {
+    await addTodo(dateKey, title);
+    await refreshMonthData(year, month);
+  };
+
+  const handleToggleTodo = async (id: string) => {
+    const current = (monthData.todosByDate[selectedDate] ?? []).find((t) => t.id === id);
+    if (!current) return;
+    await updateTodo(id, { completed: !current.completed });
+    await refreshMonthData(year, month);
+  };
+
+  const handleEditTodo = async (id: string, title: string) => {
+    await updateTodo(id, { title });
+    await refreshMonthData(year, month);
+  };
+
+  const handleDeleteTodo = async (id: string) => {
+    await deleteTodo(id);
+    await refreshMonthData(year, month);
+  };
+
+  const handleAddImage = async (dateKey: DateKey, compressed: CompressedImageResult) => {
+    await addDiaryImage({
+      date: dateKey,
+      dataUrl: compressed.dataUrl,
+      mimeType: compressed.mimeType,
+      size: compressed.size,
+      hash: compressed.hash,
     });
+    await refreshMonthData(year, month);
   };
 
-  const handleAddTodo = (dateKey: DateKey, title: string) => {
-    const now = Date.now();
-    const newItem: TodoItem = {
-      id: `demo-${now}-${Math.random().toString(36).slice(2, 7)}`,
-      date: dateKey,
-      title,
-      completed: false,
-      createdAt: now,
-      updatedAt: now,
-    };
-    setStore((prev) => ({ ...prev, todos: [...prev.todos, newItem] }));
+  const handleDeleteImage = async (id: string) => {
+    await deleteDiaryImage(id);
+    await refreshMonthData(year, month);
   };
 
-  const handleToggleTodo = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      todos: prev.todos.map((t) =>
-        t.id === id ? { ...t, completed: !t.completed, updatedAt: Date.now() } : t
-      ),
-    }));
+  const handleAddRoutine = async (slot: Omit<RoutineSlot, 'id' | 'updatedAt'>) => {
+    await addRoutineSlot(slot);
+    await refreshRoutines();
   };
 
-  const handleEditTodo = (id: string, title: string) => {
-    setStore((prev) => ({
-      ...prev,
-      todos: prev.todos.map((t) =>
-        t.id === id ? { ...t, title, updatedAt: Date.now() } : t
-      ),
-    }));
+  const handleUpdateRoutine = async (id: string, patch: Partial<Omit<RoutineSlot, 'id'>>) => {
+    await updateRoutineSlot(id, patch);
+    await refreshRoutines();
   };
 
-  const handleDeleteTodo = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      todos: prev.todos.filter((t) => t.id !== id),
-    }));
+  const handleToggleRoutine = async (slotId: string) => {
+    await toggleRoutineCheckin(todayKey, slotId);
+    await refreshRoutines();
   };
 
-  const handleAddImage = (dateKey: DateKey, dataUrl: string, mimeType: string, size: number) => {
-    const img: DiaryImage = {
-      id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      date: dateKey,
-      dataUrl,
-      mimeType,
-      size,
-      hash: hashString(dataUrl),
-      createdAt: Date.now(),
-    };
-    setStore((prev) => ({ ...prev, images: [...prev.images, img] }));
+  const handleDeleteRoutine = async (id: string) => {
+    await deleteRoutineSlot(id, todayKey);
+    await refreshRoutines();
   };
 
-  const handleDeleteImage = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      images: prev.images.filter((img) => img.id !== id),
-    }));
-  };
-
-  const fallbackRoutines = useMemo(() => createInitialMockData(todayKey).routines, [todayKey]);
-  const activeRoutines = store.routines ?? fallbackRoutines;
-
-  const handleAddRoutine = (slot: Omit<RoutineSlot, 'id' | 'checkedToday'>) => {
-    const newSlot: RoutineSlot = {
-      ...slot,
-      id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      checkedToday: false,
-    };
-    setStore((prev) => ({
-      ...prev,
-      routines: [...(prev.routines ?? fallbackRoutines), newSlot],
-    }));
-  };
-
-  const handleUpdateRoutine = (id: string, patch: Partial<Omit<RoutineSlot, 'id'>>) => {
-    setStore((prev) => ({
-      ...prev,
-      routines: (prev.routines ?? fallbackRoutines).map((r) =>
-        r.id === id ? { ...r, ...patch } : r
-      ),
-    }));
-  };
-
-  const handleToggleRoutine = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      routines: (prev.routines ?? fallbackRoutines).map((r) =>
-        r.id === id ? { ...r, checkedToday: !r.checkedToday } : r
-      ),
-    }));
-  };
-
-  const handleDeleteRoutine = (id: string) => {
-    setStore((prev) => ({
-      ...prev,
-      routines: (prev.routines ?? fallbackRoutines).filter((r) => r.id !== id),
-    }));
-  };
-
-  const handleExportJson = () => {
-    const payload = {
-      schemaVersion: 1,
-      exportedAt: new Date().toISOString(),
-      diaries: Object.values(store.diaries),
-      todos: store.todos,
-      images: store.images,
-      routines: store.routines,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `q-notebook-demo-backup-${todayKey}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleLoadSampleData = async () => {
+    const sample = createSampleBackupPayload(todayKey);
+    await importBackupPayload(sample, 'merge');
+    await refreshAll();
   };
 
   const shortYear = String(year).slice(-2);
 
   return (
     <div className="app-shell" data-theme={theme}>
-      {/* Top bar */}
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="top-bar-left">
@@ -288,7 +301,9 @@ export function App() {
             }}
             aria-label="打开年份手账总览"
           >
-            <span>{shortYear}年{month}月</span>
+            <span>
+              {shortYear}年{month}月
+            </span>
             <ChevronDown size={15} />
           </button>
 
@@ -298,7 +313,11 @@ export function App() {
               className="theme-quick-btn"
               onClick={() => setTheme((t) => (t === 'sky' ? 'bordeaux' : 'sky'))}
               aria-label={theme === 'sky' ? '切换为波尔多红主题' : '切换为天蓝色主题'}
-              title={theme === 'sky' ? '当前：天蓝色（点击切波尔多红）' : '当前：波尔多红（点击切天蓝色）'}
+              title={
+                theme === 'sky'
+                  ? '当前：天蓝色（点击切波尔多红）'
+                  : '当前：波尔多红（点击切天蓝色）'
+              }
             >
               <span className={`theme-swatch-dot is-${theme}`} />
             </button>
@@ -324,12 +343,7 @@ export function App() {
         </div>
       </header>
 
-      {/* Main desk & leather notebook stage */}
       <main className="desk-stage">
-        <div className="demo-ribbon" role="note">
-          交互 Demo · 模拟数据可自由编辑日记、勾选待办、填写作息表、左右滑动翻书
-        </div>
-
         <div className="leather-cover">
           <div className="notebook-spine" aria-hidden="true" />
           <div className="paper-stage">
@@ -338,8 +352,8 @@ export function App() {
                 year={year}
                 month={month}
                 todayKey={todayKey}
-                diaries={store.diaries}
-                todosByDate={todosByDate}
+                diaries={monthData.diariesByDate}
+                todosByDate={monthData.todosByDate}
                 flipDirection={flipDirection}
                 flipKey={flipKey}
                 onSelectDate={handleSelectDateFromCalendar}
@@ -351,9 +365,9 @@ export function App() {
             {view === 'day' && (
               <DayDetailPage
                 dateKey={selectedDate}
-                diary={store.diaries[selectedDate]}
-                todos={todosByDate[selectedDate] ?? []}
-                images={imagesByDate[selectedDate] ?? []}
+                diary={monthData.diariesByDate[selectedDate]}
+                todos={monthData.todosByDate[selectedDate] ?? []}
+                images={monthData.imagesByDate[selectedDate] ?? []}
                 onBack={() => setView('calendar')}
                 onShiftDay={handleShiftDay}
                 onSaveDiary={handleSaveDiary}
@@ -370,16 +384,17 @@ export function App() {
               <MonthlyNotesPage
                 year={year}
                 month={month}
-                diaries={store.diaries}
-                todosByDate={todosByDate}
-                imagesByDate={imagesByDate}
+                diaries={monthData.diariesByDate}
+                todosByDate={monthData.todosByDate}
+                imagesByDate={monthData.imagesByDate}
                 onSelectDate={handleSelectDateFromNotes}
               />
             )}
 
             {view === 'routine' && (
               <RoutinePage
-                routines={activeRoutines}
+                routines={routines}
+                todayCheckins={todayCheckins}
                 onAddSlot={handleAddRoutine}
                 onUpdateSlot={handleUpdateRoutine}
                 onToggleSlot={handleToggleRoutine}
@@ -396,8 +411,7 @@ export function App() {
         year={browseYear}
         activeYear={year}
         activeMonth={month}
-        diaries={store.diaries}
-        todos={store.todos}
+        summaries={yearSummaries}
         onChangeBrowseYear={setBrowseYear}
         onSelectMonth={(nextY, nextM) => {
           const goingForward = nextY > year || (nextY === year && nextM > month);
@@ -414,9 +428,10 @@ export function App() {
         open={pdfModalOpen}
         year={year}
         month={month}
-        diaries={store.diaries}
-        todosByDate={todosByDate}
-        imagesByDate={imagesByDate}
+        theme={theme}
+        diaries={monthData.diariesByDate}
+        todosByDate={monthData.todosByDate}
+        imagesByDate={monthData.imagesByDate}
         onClose={() => setPdfModalOpen(false)}
       />
 
@@ -424,11 +439,11 @@ export function App() {
         open={settingsModalOpen}
         theme={theme}
         onChangeTheme={setTheme}
-        diaryCount={Object.keys(store.diaries).length}
-        todoCount={store.todos.length}
-        imageCount={store.images.length}
-        onExportJson={handleExportJson}
-        onResetDemo={() => setStore(createInitialMockData(todayKey))}
+        diaryCount={dbCounts.diaryCount}
+        todoCount={dbCounts.todoCount}
+        imageCount={dbCounts.imageCount}
+        onDataChanged={refreshAll}
+        onLoadSampleData={handleLoadSampleData}
         onClose={() => setSettingsModalOpen(false)}
       />
     </div>

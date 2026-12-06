@@ -1,5 +1,7 @@
 export type DateKey = string; // Local natural day "YYYY-MM-DD"
 
+export type ThemeId = 'sky' | 'bordeaux';
+
 export interface DiaryEntry {
   date: DateKey; // Primary key
   content: string;
@@ -26,15 +28,45 @@ export interface DiaryImage {
   createdAt: number;
 }
 
+export type RoutinePlanType = 'weekday' | 'weekend';
+
+export type RoutineCategory = 'sleep' | 'meal' | 'focus' | 'exercise' | 'relax';
+
+export interface RoutineSlot {
+  id: string; // UUID primary key
+  plan: RoutinePlanType;
+  startTime: string; // "HH:MM"
+  endTime: string; // "HH:MM"
+  title: string;
+  category: RoutineCategory;
+  updatedAt: number;
+}
+
+export interface RoutineCheckin {
+  key: string; // Composite primary key `${date}::${slotId}`
+  date: DateKey;
+  slotId: string;
+  checked: boolean;
+  updatedAt: number;
+}
+
 export interface BackupPayloadV1 {
   schemaVersion: 1;
   exportedAt: string;
   diaries: DiaryEntry[];
   todos: TodoItem[];
   images: DiaryImage[];
+  routines: RoutineSlot[];
+  routineCheckins: RoutineCheckin[];
 }
 
 export type BackupImportMode = 'merge' | 'overwrite';
+
+export interface EntityMergeCounts {
+  add: number;
+  update: number;
+  keep: number;
+}
 
 export interface BackupPreview {
   schemaVersion: number;
@@ -43,25 +75,19 @@ export interface BackupPreview {
   diaryCount: number;
   todoCount: number;
   imageCount: number;
+  routineCount: number;
+  checkinCount: number;
+}
+
+export interface BackupMergeDiffPreview extends BackupPreview {
+  diaries: EntityMergeCounts;
+  todos: EntityMergeCounts;
+  routines: EntityMergeCounts;
+  routineCheckins: EntityMergeCounts;
+  images: { add: number; skip: number };
 }
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
-
-export type ThemeId = 'sky' | 'bordeaux';
-
-export type RoutinePlanType = 'weekday' | 'weekend';
-
-export type RoutineCategory = 'sleep' | 'meal' | 'focus' | 'exercise' | 'relax';
-
-export interface RoutineSlot {
-  id: string;
-  plan: RoutinePlanType;
-  startTime: string; // "HH:MM"
-  endTime: string; // "HH:MM"
-  title: string;
-  category: RoutineCategory;
-  checkedToday: boolean;
-}
 
 export type DayTodoState =
   | { kind: 'none'; total: 0; completed: 0 }

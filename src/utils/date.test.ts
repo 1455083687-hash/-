@@ -51,4 +51,19 @@ describe('date utilities', () => {
     expect(grid[12].isToday).toBe(true);
     expect(grid[grid.length - 1].dateKey).toBe('2026-05-31');
   });
+
+  it('marks 1969 and 2100 overflow cells as out-of-range', () => {
+    // 1970-01-01 is Thursday -> 3 leading days from 1969-12
+    const jan1970 = getMonthGrid(1970, 1, '2026-12-06');
+    expect(jan1970[0].year).toBe(1969);
+    expect(jan1970[0].isOutOfRange).toBe(true);
+    expect(jan1970[3].dateKey).toBe('1970-01-01');
+    expect(jan1970[3].isOutOfRange).toBe(false);
+
+    // 2099-12-31 is Thursday -> 3 trailing days in 2100-01
+    const dec2099 = getMonthGrid(2099, 12, '2026-12-06');
+    const last = dec2099[dec2099.length - 1];
+    expect(last.year).toBe(2100);
+    expect(last.isOutOfRange).toBe(true);
+  });
 });

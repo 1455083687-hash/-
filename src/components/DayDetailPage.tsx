@@ -7,14 +7,23 @@ import {
   ImagePlus,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
 import type { DateKey, DiaryEntry, DiaryImage, SaveStatus, TodoItem } from '../types/models';
-import { formatFullDateZh } from '../utils/date';
-import { MAX_IMAGES_PER_DAY, validateImageFile } from '../utils/image';
+import { MAX_YEAR, MIN_YEAR, formatDateKey, formatFullDateZh } from '../utils/date';
+import {
+  MAX_IMAGES_PER_DAY,
+  compressImageFile,
+  validateImageFile,
+  type CompressedImageResult,
+} from '../utils/image';
 import { computeDayTodoState, sortTodos } from '../utils/todoStatus';
 import { ModalDialog } from './ModalDialog';
+
+const MIN_DATE_KEY = formatDateKey(MIN_YEAR, 1, 1);
+const MAX_DATE_KEY = formatDateKey(MAX_YEAR, 12, 31);
 
 interface DayDetailPageProps {
   dateKey: DateKey;
@@ -23,13 +32,13 @@ interface DayDetailPageProps {
   images: DiaryImage[];
   onBack: () => void;
   onShiftDay: (delta: -1 | 1) => void;
-  onSaveDiary: (dateKey: DateKey, content: string, stickerId: string | null) => void;
-  onAddTodo: (dateKey: DateKey, title: string) => void;
-  onToggleTodo: (id: string) => void;
-  onEditTodo: (id: string, title: string) => void;
-  onDeleteTodo: (id: string) => void;
-  onAddImage: (dateKey: DateKey, dataUrl: string, mimeType: string, size: number) => void;
-  onDeleteImage: (id: string) => void;
+  onSaveDiary: (dateKey: DateKey, content: string) => Promise<void>;
+  onAddTodo: (dateKey: DateKey, title: string) => Promise<void>;
+  onToggleTodo: (id: string) => Promise<void>;
+  onEditTodo: (id: string, title: string) => Promise<void>;
+  onDeleteTodo: (id: string) => Promise<void>;
+  onAddImage: (dateKey: DateKey, image: CompressedImageResult) => Promise<void>;
+  onDeleteImage: (id: string) => Promise<void>;
 }
 
 export function DayDetailPage({
@@ -48,51 +57,93 @@ export function DayDetailPage({
   onDeleteImage,
 }: DayDetailPageProps) {
   const [content, setContent] = useState(diary?.content ?? '');
-  const [stickerId, setStickerId] = useState<string | null>(diary?.stickerId ?? null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [pendingNav, setPendingNav] = useState<(() => void) | null>(null);
+
   const [newTodoText, setNewTodoText] = useState('');
+  const [todoError, setTodoError] = useState<string | null>(null);
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [editingTodoText, setEditingTodoText] = useState('');
+
   const [imageError, setImageError] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [previewImgUrl, setPreviewImgUrl] = useState<string | null>(null);
 
   const debounceRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const latestDraftRef = useRef({ dateKey, content, stickerId, dirty: false });
+  const latestDraftRef = useRef({ dateKey, content, dirty: false });
 
-  // Sync local state when switching dateKey
   useEffect(() => {
     setContent(diary?.content ?? '');
-    setStickerId(diary?.stickerId ?? null);
     setSaveStatus('saved');
+    setSaveError(null);
+    setPendingNav(null);
     setImageError(null);
+    setTodoError(null);
     setEditingTodoId(null);
     latestDraftRef.current = {
       dateKey,
       content: diary?.content ?? '',
-      stickerId: diary?.stickerId ?? null,
       dirty: false,
     };
-  }, [dateKey]);
+  }, [dateKey, diary?.date]);
 
-  const flushDraft = () => {
+  const persistDraft = async (): Promise<boolean> => {
     if (debounceRef.current !== null) {
       window.clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
-    if (latestDraftRef.current.dirty) {
-      onSaveDiary(
-        latestDraftRef.current.dateKey,
-        latestDraftRef.current.content,
-        latestDraftRef.current.stickerId
-      );
-      latestDraftRef.current.dirty = false;
-      setSaveStatus('saved');
+    if (!latestDraftRef.current.dirty) {
+      return true;
+    }
+    const { dateKey: targetDate, content: targetContent } = latestDraftRef.current;
+    setSaveStatus('saving');
+    setSaveError(null);
+    try {
+      await onSaveDiary(targetDate, targetContent);
+      // Only clear dirty if user hasn't typed more while saving
+      if (
+        latestDraftRef.current.dateKey === targetDate &&
+        latestDraftRef.current.content === targetContent
+      ) {
+        latestDraftRef.current.dirty = false;
+        setSaveStatus('saved');
+      }
+      return true;
+    } catch (err) {
+      setSaveStatus('error');
+      setSaveError(err instanceof Error ? err.message : '保存失败，请重试');
+      return false;
     }
   };
 
+  // Best-effort flush on visibilitychange / pagehide and standard beforeunload when supported
   useEffect(() => {
+    const handleBestEffortFlush = () => {
+      if (latestDraftRef.current.dirty) {
+        void persistDraft();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        handleBestEffortFlush();
+      }
+    };
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (latestDraftRef.current.dirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handleBestEffortFlush);
+    window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handleBestEffortFlush);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       if (debounceRef.current !== null) {
         window.clearTimeout(debounceRef.current);
       }
@@ -102,46 +153,72 @@ export function DayDetailPage({
   const handleContentChange = (nextText: string) => {
     setContent(nextText);
     setSaveStatus('saving');
-    latestDraftRef.current = { dateKey, content: nextText, stickerId, dirty: true };
+    setSaveError(null);
+    setPendingNav(null);
+    latestDraftRef.current = { dateKey, content: nextText, dirty: true };
     if (debounceRef.current !== null) {
       window.clearTimeout(debounceRef.current);
     }
     debounceRef.current = window.setTimeout(() => {
-      onSaveDiary(dateKey, nextText, stickerId);
-      latestDraftRef.current.dirty = false;
-      setSaveStatus('saved');
-      debounceRef.current = null;
+      void persistDraft();
     }, 300);
   };
 
-  const handleNavigateBack = () => {
-    flushDraft();
-    onBack();
+  const runInAppNavigation = async (navigate: () => void) => {
+    const ok = await persistDraft();
+    if (ok) {
+      setPendingNav(null);
+      navigate();
+    } else {
+      setPendingNav(() => navigate);
+    }
   };
 
-  const handleNavigateDay = (delta: -1 | 1) => {
-    flushDraft();
-    onShiftDay(delta);
+  const handleRetrySave = async () => {
+    const ok = await persistDraft();
+    if (ok && pendingNav) {
+      const fn = pendingNav;
+      setPendingNav(null);
+      fn();
+    }
   };
 
-  const handleSubmitTodo = (e: React.FormEvent) => {
+  const handleDiscardAndContinue = () => {
+    latestDraftRef.current.dirty = false;
+    setSaveStatus('saved');
+    setSaveError(null);
+    const fn = pendingNav;
+    setPendingNav(null);
+    fn?.();
+  };
+
+  const handleSubmitTodo = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newTodoText.trim();
     if (!clean) return;
-    onAddTodo(dateKey, clean);
-    setNewTodoText('');
+    setTodoError(null);
+    try {
+      await onAddTodo(dateKey, clean);
+      setNewTodoText('');
+    } catch (err) {
+      setTodoError(err instanceof Error ? err.message : '添加待办失败');
+    }
   };
 
-  const handleCommitEditTodo = (id: string) => {
+  const handleCommitEditTodo = async (id: string) => {
     const clean = editingTodoText.trim();
-    if (clean) {
-      onEditTodo(id, clean);
-    }
     setEditingTodoId(null);
     setEditingTodoText('');
+    if (!clean) return;
+    setTodoError(null);
+    try {
+      await onEditTodo(id, clean);
+    } catch (err) {
+      setTodoError(err instanceof Error ? err.message : '更新待办失败');
+    }
   };
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -152,17 +229,21 @@ export function DayDetailPage({
       return;
     }
     setImageError(null);
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
-      onAddImage(dateKey, dataUrl, file.type, file.size);
-    };
-    reader.readAsDataURL(file);
+    setUploadingImage(true);
+    try {
+      const compressed = await compressImageFile(file);
+      await onAddImage(dateKey, compressed);
+    } catch (uploadErr) {
+      setImageError(uploadErr instanceof Error ? uploadErr.message : '上传图片失败');
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const sortedTodos = sortTodos(todos);
   const todoState = computeDayTodoState(todos);
+  const canPrevDay = dateKey > MIN_DATE_KEY;
+  const canNextDay = dateKey < MAX_DATE_KEY;
 
   return (
     <div className="notebook-sheet day-detail-sheet">
@@ -171,7 +252,7 @@ export function DayDetailPage({
         <button
           type="button"
           className="back-pill-btn"
-          onClick={handleNavigateBack}
+          onClick={() => void runInAppNavigation(onBack)}
           aria-label="返回月历"
         >
           <ArrowLeft size={16} />
@@ -182,7 +263,8 @@ export function DayDetailPage({
           <button
             type="button"
             className="icon-btn icon-btn-sm"
-            onClick={() => handleNavigateDay(-1)}
+            disabled={!canPrevDay}
+            onClick={() => void runInAppNavigation(() => onShiftDay(-1))}
             aria-label="前一天"
           >
             <ChevronLeft size={16} />
@@ -191,7 +273,8 @@ export function DayDetailPage({
           <button
             type="button"
             className="icon-btn icon-btn-sm"
-            onClick={() => handleNavigateDay(1)}
+            disabled={!canNextDay}
+            onClick={() => void runInAppNavigation(() => onShiftDay(1))}
             aria-label="后一天"
           >
             <ChevronRight size={16} />
@@ -203,15 +286,35 @@ export function DayDetailPage({
           role="status"
           aria-live="polite"
         >
-          {saveStatus === 'saving' ? '保存中…' : '已保存'}
+          {saveStatus === 'saving'
+            ? '保存中…'
+            : saveStatus === 'error'
+              ? '保存失败'
+              : '已保存'}
         </span>
       </div>
+
+      {saveStatus === 'error' && (
+        <div className="save-error-banner" role="alert">
+          <span>{saveError ?? '保存失败，请重试'}</span>
+          <div className="save-error-actions">
+            <button type="button" className="today-pill-btn" onClick={() => void handleRetrySave()}>
+              <RefreshCw size={12} /> 重试
+            </button>
+            {pendingNav && (
+              <button type="button" className="ghost-btn-xs" onClick={handleDiscardAndContinue}>
+                放弃修改
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Upper Section: Diary */}
       <section className="detail-section diary-section" aria-label="今日日记">
         <div className="section-header-row">
           <h3 className="section-title">今日日记</h3>
-          <span className="section-hint">自动保存</span>
+          <span className="section-hint">本地自动保存</span>
         </div>
 
         <textarea
@@ -239,7 +342,7 @@ export function DayDetailPage({
                 <button
                   type="button"
                   className="diary-image-remove-btn"
-                  onClick={() => onDeleteImage(img.id)}
+                  onClick={() => void onDeleteImage(img.id)}
                   aria-label="删除插图"
                 >
                   <X size={12} />
@@ -250,11 +353,12 @@ export function DayDetailPage({
               <button
                 type="button"
                 className="diary-image-add-btn"
+                disabled={uploadingImage}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <ImagePlus size={18} />
                 <span>
-                  插图 ({images.length}/{MAX_IMAGES_PER_DAY})
+                  {uploadingImage ? '压缩中…' : `插图 (${images.length}/${MAX_IMAGES_PER_DAY})`}
                 </span>
               </button>
             )}
@@ -264,7 +368,7 @@ export function DayDetailPage({
             type="file"
             accept="image/jpeg,image/png,image/webp"
             hidden
-            onChange={handleImageSelect}
+            onChange={(e) => void handleImageSelect(e)}
           />
           {imageError && <p className="inline-error-text">{imageError}</p>}
         </div>
@@ -290,7 +394,7 @@ export function DayDetailPage({
           )}
         </div>
 
-        <form className="todo-add-form" onSubmit={handleSubmitTodo}>
+        <form className="todo-add-form" onSubmit={(e) => void handleSubmitTodo(e)}>
           <input
             type="text"
             className="todo-add-input"
@@ -304,6 +408,8 @@ export function DayDetailPage({
             <span>添加</span>
           </button>
         </form>
+
+        {todoError && <p className="inline-error-text">{todoError}</p>}
 
         {sortedTodos.length === 0 ? (
           <p className="empty-hint-box">今天还没有安排待办，轻松一下吧 ☕</p>
@@ -319,7 +425,7 @@ export function DayDetailPage({
                   <button
                     type="button"
                     className={`todo-checkbox ${item.completed ? 'is-checked' : ''}`}
-                    onClick={() => onToggleTodo(item.id)}
+                    onClick={() => void onToggleTodo(item.id)}
                     aria-label={item.completed ? `取消完成：${item.title}` : `完成待办：${item.title}`}
                     aria-pressed={item.completed}
                   >
@@ -333,16 +439,16 @@ export function DayDetailPage({
                       value={editingTodoText}
                       autoFocus
                       onChange={(e) => setEditingTodoText(e.target.value)}
-                      onBlur={() => handleCommitEditTodo(item.id)}
+                      onBlur={() => void handleCommitEditTodo(item.id)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleCommitEditTodo(item.id);
+                        if (e.key === 'Enter') void handleCommitEditTodo(item.id);
                         if (e.key === 'Escape') setEditingTodoId(null);
                       }}
                     />
                   ) : (
                     <span
                       className="todo-title"
-                      onClick={() => onToggleTodo(item.id)}
+                      onClick={() => void onToggleTodo(item.id)}
                     >
                       {item.title}
                     </span>
@@ -364,7 +470,7 @@ export function DayDetailPage({
                       type="button"
                       className="icon-btn icon-btn-xs is-danger"
                       aria-label={`删除待办：${item.title}`}
-                      onClick={() => onDeleteTodo(item.id)}
+                      onClick={() => void onDeleteTodo(item.id)}
                     >
                       <Trash2 size={13} />
                     </button>

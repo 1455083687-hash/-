@@ -2,6 +2,8 @@ import React, { useRef } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { DateKey, DiaryEntry, TodoItem } from '../types/models';
 import {
+  MAX_YEAR,
+  MIN_YEAR,
   WEEKDAY_HEADERS,
   getMonthGrid,
   getMonthNameEn,
@@ -38,6 +40,8 @@ export function CalendarPage({
 }: CalendarPageProps) {
   const cells = getMonthGrid(year, month, todayKey);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const canGoPrev = !(year <= MIN_YEAR && month <= 1);
+  const canGoNext = !(year >= MAX_YEAR && month >= 12);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const touch = e.touches[0];
@@ -60,7 +64,8 @@ export function CalendarPage({
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     if (Math.abs(dx) > SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy)) {
-      onShiftMonth(dx < 0 ? 1 : -1);
+      if (dx < 0 && canGoNext) onShiftMonth(1);
+      if (dx > 0 && canGoPrev) onShiftMonth(-1);
     }
   };
 
@@ -137,15 +142,21 @@ export function CalendarPage({
               <button
                 key={cell.dateKey}
                 type="button"
+                disabled={cell.isOutOfRange}
                 className={[
                   'day-cell',
                   cell.isCurrentMonth ? 'is-current-month' : 'is-overflow-month',
                   cell.isToday ? 'is-today' : '',
+                  cell.isOutOfRange ? 'is-out-of-range' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                onClick={() => onSelectDate(cell.dateKey, cell.isCurrentMonth)}
-                aria-label={`${cell.year}年${cell.month}月${cell.day}日${cell.isToday ? '（今天）' : ''}`}
+                onClick={() => {
+                  if (!cell.isOutOfRange) {
+                    onSelectDate(cell.dateKey, cell.isCurrentMonth);
+                  }
+                }}
+                aria-label={`${cell.year}年${cell.month}月${cell.day}日${cell.isToday ? '（今天）' : ''}${cell.isOutOfRange ? '（超出范围）' : ''}`}
               >
                 <div className="day-cell-top">
                   <span className="day-num">
@@ -208,6 +219,7 @@ export function CalendarPage({
         <button
           type="button"
           className="flip-nav-btn"
+          disabled={!canGoPrev}
           onClick={() => onShiftMonth(-1)}
           aria-label="翻到上个月"
         >
@@ -222,6 +234,7 @@ export function CalendarPage({
         <button
           type="button"
           className="flip-nav-btn"
+          disabled={!canGoNext}
           onClick={() => onShiftMonth(1)}
           aria-label="翻到下个月"
         >

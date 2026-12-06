@@ -2,15 +2,23 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { QNotebookDB } from './database';
 import {
   addDiaryImage,
+  addRoutineSlot,
   addTodo,
   deleteDiaryImage,
+  deleteDiaryImagesBatch,
+  deleteRoutineSlot,
   deleteTodo,
+  getAllImagesDesc,
+  getAllRoutineSlots,
   getDiary,
   getImagesByDate,
   getMonthData,
+  getRoutineCheckinsByDate,
   getTodosByDate,
   getYearSummary,
   saveDiary,
+  toggleRoutineCheckin,
+  updateRoutineSlot,
   updateTodo,
 } from './repository';
 
@@ -90,5 +98,61 @@ describe('IndexedDB repository', () => {
       todoTotal: 2,
       todoCompleted: 1,
     });
+  });
+
+  it('supports batch image deletion and lists images newest-first', async () => {
+    const img1 = await addDiaryImage(
+      {
+        date: '2026-12-05',
+        dataUrl: 'data:image/png;base64,AAA=',
+        mimeType: 'image/png',
+        size: 10,
+        hash: 'h1',
+        createdAt: 1000,
+      },
+      testDb
+    );
+    const img2 = await addDiaryImage(
+      {
+        date: '2026-12-06',
+        dataUrl: 'data:image/png;base64,BBB=',
+        mimeType: 'image/png',
+        size: 20,
+        hash: 'h2',
+        createdAt: 2000,
+      },
+      testDb
+    );
+    const desc = await getAllImagesDesc(testDb);
+    expect(desc.map((x) => x.id)).toEqual([img2.id, img1.id]);
+
+    await deleteDiaryImagesBatch([img1.id, img2.id], testDb);
+    expect(await getAllImagesDesc(testDb)).toHaveLength(0);
+  });
+
+  it('manages routine templates and checkins, rejects zero-duration, and preserves historical checkins on delete', async () => {
+    await expect(
+      addRoutineSlot(
+        { plan: 'weekday', startTime: '09:00', endTime: '09:00', title: '零时长', category: 'focus' },
+        testDb
+      )
+    ).rejects.toThrow(/不能相同/);
+
+    const slot = await addRoutineSlot(
+      { plan: 'weekday', startTime: '23:00', endTime: '07:30', title: '睡觉', category: 'sleep' },
+      testDb
+    );
+    await updateRoutineSlot(slot.id, { title: '早睡早起' }, testDb);
+    expect((await getAllRoutineSlots(testDb))[0].title).toBe('早睡早起');
+
+    // Check in both yesterday and today
+    await toggleRoutineCheckin('2026-12-05', slot.id, testDb);
+    await toggleRoutineCheckin('2026-12-06', slot.id, testDb);
+
+    // Deleting slot on 2026-12-06 removes today's checkin but preserves 2026-12-05 history
+    await deleteRoutineSlot(slot.id, '2026-12-06', testDb);
+    expect(await getAllRoutineSlots(testDb)).toHaveLength(0);
+    expect(await getRoutineCheckinsByDate('2026-12-06', testDb)).toHaveLength(0);
+    expect(await getRoutineCheckinsByDate('2026-12-05', testDb)).toHaveLength(1);
   });
 });

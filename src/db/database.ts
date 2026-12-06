@@ -1,10 +1,18 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { DiaryEntry, DiaryImage, TodoItem } from '../types/models';
+import type {
+  DiaryEntry,
+  DiaryImage,
+  RoutineCheckin,
+  RoutineSlot,
+  TodoItem,
+} from '../types/models';
 
 export class QNotebookDB extends Dexie {
   diaries!: EntityTable<DiaryEntry, 'date'>;
   todos!: EntityTable<TodoItem, 'id'>;
   images!: EntityTable<DiaryImage, 'id'>;
+  routines!: EntityTable<RoutineSlot, 'id'>;
+  routineCheckins!: EntityTable<RoutineCheckin, 'key'>;
 
   constructor(name = 'q-calendar-todo-notebook') {
     super(name);
@@ -13,13 +21,20 @@ export class QNotebookDB extends Dexie {
       todos: '&id, date, [date+createdAt], updatedAt',
       images: '&id, date, hash, createdAt',
     });
+    this.version(2).stores({
+      diaries: '&date, updatedAt',
+      todos: '&id, date, [date+createdAt], updatedAt',
+      images: '&id, date, hash, createdAt',
+      routines: '&id, plan, updatedAt',
+      routineCheckins: '&key, date, slotId, updatedAt',
+    });
   }
 }
 
 export const db = new QNotebookDB();
 
 export class StorageQuotaError extends Error {
-  constructor(message = '本地存储空间不足，请先导出备份或清理历史图片') {
+  constructor(message = '本地存储空间不足，请先导出备份或前往历史图片管理清理') {
     super(message);
     this.name = 'StorageQuotaError';
   }
@@ -39,7 +54,7 @@ export function isQuotaExceededError(err: unknown): boolean {
   );
 }
 
-export async function estimateStorageUsage(): Promise<{
+export async function estimateStorageUsage(database: QNotebookDB = db): Promise<{
   usageBytes: number;
   quotaBytes: number | null;
 }> {
@@ -56,14 +71,18 @@ export async function estimateStorageUsage(): Promise<{
       // Fallback below
     }
   }
-  const [diaries, todos, images] = await Promise.all([
-    db.diaries.toArray(),
-    db.todos.toArray(),
-    db.images.toArray(),
+  const [diaries, todos, images, routines, checkins] = await Promise.all([
+    database.diaries.toArray(),
+    database.todos.toArray(),
+    database.images.toArray(),
+    database.routines.toArray(),
+    database.routineCheckins.toArray(),
   ]);
   const approx =
     JSON.stringify(diaries).length +
     JSON.stringify(todos).length +
+    JSON.stringify(routines).length +
+    JSON.stringify(checkins).length +
     images.reduce((sum, img) => sum + img.dataUrl.length, 0);
   return { usageBytes: approx, quotaBytes: null };
 }

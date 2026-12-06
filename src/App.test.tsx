@@ -1,10 +1,28 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
+import { db } from './db/database';
 import { getTodayDateKey, parseDateKey } from './utils/date';
 
-describe('Q-style Calendar Todo Notebook Demo', () => {
+describe('V1 Calendar Todo Notebook App (IndexedDB-backed)', () => {
+  beforeEach(async () => {
+    window.localStorage.clear();
+    await db.transaction(
+      'rw',
+      [db.diaries, db.todos, db.images, db.routines, db.routineCheckins],
+      async () => {
+        await Promise.all([
+          db.diaries.clear(),
+          db.todos.clear(),
+          db.images.clear(),
+          db.routines.clear(),
+          db.routineCheckins.clear(),
+        ]);
+      }
+    );
+  });
+
   it('opens on the current month calendar and highlights today', () => {
     render(<App />);
     const today = parseDateKey(getTodayDateKey());
@@ -29,19 +47,17 @@ describe('Q-style Calendar Todo Notebook Demo', () => {
       screen.getByRole('grid', { name: `${expectedNextYear}年${expectedNextMonth}月日历` })
     ).toBeInTheDocument();
 
-    // Open Year Overview and jump to May of current browse year
     await user.click(screen.getByRole('button', { name: '打开年份手账总览' }));
     expect(screen.getByText('年份手账总览')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /5月/ }));
     expect(screen.getByRole('grid', { name: `${expectedNextYear}年5月日历` })).toBeInTheDocument();
   });
 
-  it('opens single-day page, edits diary/todos, and updates all-done stamp on completion', async () => {
+  it('persists diary and todos to IndexedDB and updates all-done badge on completion', async () => {
     const user = userEvent.setup();
     render(<App />);
     const today = parseDateKey(getTodayDateKey());
 
-    // Open today's cell
     await user.click(
       screen.getByRole('button', {
         name: `${today.year}年${today.month}月${today.day}日（今天）`,
@@ -50,100 +66,82 @@ describe('Q-style Calendar Todo Notebook Demo', () => {
 
     expect(screen.getByText('今日日记')).toBeInTheDocument();
     expect(screen.getByText('今日待办清单')).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '选择今日贴纸' })).not.toBeInTheDocument();
 
-    // Add a new todo and check off all incomplete todos
-    const input = screen.getByLabelText('新增待办内容');
-    await user.type(input, '测试新增待办');
+    // Add a todo and complete it
+    await user.type(screen.getByLabelText('新增待办内容'), '完成 V1 测试');
     await user.click(screen.getByRole('button', { name: '添加待办' }));
-    expect(screen.getByText('测试新增待办')).toBeInTheDocument();
+    expect(await screen.findByText('完成 V1 测试')).toBeInTheDocument();
 
-    // Complete remaining incomplete todos
-    const checkButtons = screen.getAllByRole('button', { name: /^完成待办：/ });
-    for (const btn of checkButtons) {
-      await user.click(btn);
-    }
+    await user.click(screen.getByRole('button', { name: '完成待办：完成 V1 测试' }));
+    expect(await screen.findByText('全部完成')).toBeInTheDocument();
 
-    expect(screen.getByText('全部完成')).toBeInTheDocument();
-
-    // Edit diary and return immediately -> content should be flushed and preserved
+    // Edit diary and immediately click back -> awaits flush before leaving
     const textarea = screen.getByLabelText('日记内容');
-    await user.clear(textarea);
-    await user.type(textarea, '立刻返回也能保存的日记内容');
+    await user.type(textarea, '写入 IndexedDB 的真实日记');
     await user.click(screen.getByRole('button', { name: '返回月历' }));
 
-    // Re-enter today and confirm persisted diary
+    // Re-enter today and confirm persisted diary & todo
     await user.click(
-      screen.getByRole('button', {
+      await screen.findByRole('button', {
         name: `${today.year}年${today.month}月${today.day}日（今天）`,
       })
     );
-    expect(screen.getByLabelText('日记内容')).toHaveValue('立刻返回也能保存的日记内容');
+    await waitFor(() => {
+      expect(screen.getByLabelText('日记内容')).toHaveValue('写入 IndexedDB 的真实日记');
+    });
+    expect(screen.getByText('完成 V1 测试')).toBeInTheDocument();
   });
 
-  it('switches to Monthly Notes view and toggles todo review', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    await user.click(screen.getByRole('button', { name: '月度 Notes 视图' }));
-    expect(screen.getByRole('heading', { name: 'Notes' })).toBeInTheDocument();
-
-    const toggle = screen.getByLabelText('显示待办回顾');
-    expect(toggle).not.toBeChecked();
-    await user.click(toggle);
-    expect(toggle).toBeChecked();
-  });
-
-  it('opens PDF export preview and settings modal', async () => {
-    const user = userEvent.setup();
-    render(<App />);
-
-    await user.click(screen.getByRole('button', { name: '导出当月手账 PDF' }));
-    expect(screen.getByText(/手账 PDF 预览/)).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: '关闭弹窗' })[0]);
-
-    await user.click(screen.getByRole('button', { name: '打开设置与备份' }));
-    expect(screen.getByText('手账设置与备份')).toBeInTheDocument();
-  });
-
-  it('switches to Routine page, toggles weekday/weekend, and adds/checks/deletes slots', async () => {
+  it('manages Routine slots with IndexedDB, rejects zero-duration, and toggles checkins', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: '作息表视图' }));
     expect(screen.getByRole('heading', { name: 'MY ROUTINE' })).toBeInTheDocument();
 
-    // Switch to weekend template
-    await user.click(screen.getByRole('tab', { name: '周末' }));
-    expect(screen.getByText(/自然醒/)).toBeInTheDocument();
+    // Empty routine never shows all-done badge
+    expect(screen.queryByText('作息全达标')).not.toBeInTheDocument();
 
-    // Add a new routine slot
-    await user.type(screen.getByLabelText('作息事项内容'), '午后画小插画');
+    // Add a routine slot
+    await user.type(screen.getByLabelText('作息事项内容'), '晚间散步');
     await user.click(screen.getByRole('button', { name: '添加作息' }));
-    expect(screen.getByText('午后画小插画')).toBeInTheDocument();
+    expect(await screen.findByText('晚间散步')).toBeInTheDocument();
 
-    // Check it off
-    await user.click(screen.getByRole('button', { name: '作息打卡：午后画小插画' }));
-    expect(screen.getByRole('button', { name: '取消作息打卡：午后画小插画' })).toBeInTheDocument();
+    // Check it off -> single item checked lights up all-done badge
+    await user.click(screen.getByRole('button', { name: '作息打卡：晚间散步' }));
+    expect(await screen.findByText('作息全达标')).toBeInTheDocument();
 
-    // Delete it
-    await user.click(screen.getByRole('button', { name: '删除作息：午后画小插画' }));
-    expect(screen.queryByText('午后画小插画')).not.toBeInTheDocument();
+    // Delete it -> badge disappears
+    await user.click(screen.getByRole('button', { name: '删除作息：晚间散步' }));
+    await waitFor(() => {
+      expect(screen.queryByText('晚间散步')).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText('作息全达标')).not.toBeInTheDocument();
   });
 
-  it('switches between Sky Blue and Bordeaux Red themes from top bar and settings', async () => {
+  it('persists theme preference across Sky Blue and Bordeaux Red in localStorage', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     expect(document.documentElement.getAttribute('data-theme')).toBe('sky');
-
-    // Toggle via quick button in top bar
     await user.click(screen.getByRole('button', { name: '切换为波尔多红主题' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('bordeaux');
+    expect(window.localStorage.getItem('q-notebook-theme')).toBe('bordeaux');
 
-    // Switch back to Sky Blue via Settings modal
     await user.click(screen.getByRole('button', { name: '打开设置与备份' }));
     await user.click(screen.getByRole('radio', { name: /天蓝色/ }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('sky');
+    expect(window.localStorage.getItem('q-notebook-theme')).toBe('sky');
+  });
+
+  it('switches to Monthly Notes view and opens PDF export modal', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: '月度 Notes 视图' }));
+    expect(screen.getByRole('heading', { name: 'Notes' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '导出当月手账 PDF' }));
+    expect(screen.getByText(/手账 PDF 导出/)).toBeInTheDocument();
   });
 });

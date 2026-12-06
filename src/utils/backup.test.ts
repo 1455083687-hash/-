@@ -1,7 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { QNotebookDB } from '../db/database';
-import { addDiaryImage, addTodo, getDiary, getImagesByDate, getTodosByDate, saveDiary } from '../db/repository';
-import { createBackupPayload, importBackupPayload, parseAndValidateBackup } from './backup';
+import {
+  addDiaryImage,
+  addRoutineSlot,
+  addTodo,
+  getAllRoutineSlots,
+  getDiary,
+  getImagesByDate,
+  getRoutineCheckinsByDate,
+  getTodosByDate,
+  saveDiary,
+  toggleRoutineCheckin,
+} from '../db/repository';
+import {
+  computeBackupMergeDiff,
+  createBackupPayload,
+  importBackupPayload,
+  parseAndValidateBackup,
+} from './backup';
 
 describe('backup export & import', () => {
   let testDb: QNotebookDB;
@@ -135,5 +151,76 @@ describe('backup export & import', () => {
     expect(await getDiary('2026-12-01', testDb)).toBeUndefined();
     expect(await getTodosByDate('2026-12-01', testDb)).toHaveLength(0);
     expect((await getDiary('2026-12-06', testDb))?.content).toBe('全新数据');
+  });
+
+  it('computes add/update/keep merge diff and merges routines & checkins by updatedAt with local tie-breaker', async () => {
+    const slot = await addRoutineSlot(
+      {
+        id: 'rt-1',
+        plan: 'weekday',
+        startTime: '08:00',
+        endTime: '09:00',
+        title: '本地作息',
+        category: 'focus',
+        updatedAt: 2000,
+      },
+      testDb
+    );
+    await toggleRoutineCheckin('2026-12-06', slot.id, testDb);
+    await testDb.routineCheckins.put({
+      key: '2026-12-06::rt-1',
+      date: '2026-12-06',
+      slotId: 'rt-1',
+      checked: true,
+      updatedAt: 2000,
+    });
+
+    const raw = JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: '2026-12-06T00:00:00.000Z',
+      diaries: [],
+      todos: [],
+      images: [],
+      routines: [
+        {
+          id: 'rt-1',
+          plan: 'weekday',
+          startTime: '08:00',
+          endTime: '09:00',
+          title: '同时间戳备份作息',
+          category: 'focus',
+          updatedAt: 2000, // tie -> keep local
+        },
+        {
+          id: 'rt-2',
+          plan: 'weekend',
+          startTime: '10:00',
+          endTime: '11:00',
+          title: '新增周末作息',
+          category: 'relax',
+          updatedAt: 1000,
+        },
+      ],
+      routineCheckins: [
+        {
+          date: '2026-12-06',
+          slotId: 'rt-1',
+          checked: false,
+          updatedAt: 3000, // newer -> update
+        },
+      ],
+    });
+
+    const { payload, preview } = parseAndValidateBackup(raw);
+    const diff = await computeBackupMergeDiff(payload, preview, testDb);
+    expect(diff.routines).toEqual({ add: 1, update: 0, keep: 1 });
+    expect(diff.routineCheckins).toEqual({ add: 0, update: 1, keep: 0 });
+
+    await importBackupPayload(payload, 'merge', testDb);
+    const allSlots = await getAllRoutineSlots(testDb);
+    expect(allSlots).toHaveLength(2);
+    expect(allSlots.find((s) => s.id === 'rt-1')?.title).toBe('本地作息');
+    const checkins = await getRoutineCheckinsByDate('2026-12-06', testDb);
+    expect(checkins[0].checked).toBe(false);
   });
 });
