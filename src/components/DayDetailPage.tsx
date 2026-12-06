@@ -15,7 +15,6 @@ import { formatFullDateZh } from '../utils/date';
 import { MAX_IMAGES_PER_DAY, validateImageFile } from '../utils/image';
 import { computeDayTodoState, sortTodos } from '../utils/todoStatus';
 import { ModalDialog } from './ModalDialog';
-import { AllDoneStamp, STICKERS } from './Stickers';
 
 interface DayDetailPageProps {
   dateKey: DateKey;
@@ -115,18 +114,6 @@ export function DayDetailPage({
     }, 300);
   };
 
-  const handleSelectSticker = (nextSticker: string | null) => {
-    const resolved = stickerId === nextSticker ? null : nextSticker;
-    setStickerId(resolved);
-    latestDraftRef.current = { dateKey, content, stickerId: resolved, dirty: false };
-    if (debounceRef.current !== null) {
-      window.clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
-    onSaveDiary(dateKey, content, resolved);
-    setSaveStatus('saved');
-  };
-
   const handleNavigateBack = () => {
     flushDraft();
     onBack();
@@ -223,27 +210,8 @@ export function DayDetailPage({
       {/* Upper Section: Diary */}
       <section className="detail-section diary-section" aria-label="今日日记">
         <div className="section-header-row">
-          <h3 className="section-title">今日手账日记</h3>
-          <span className="section-hint">选一只 Q 风贴纸盖在日历上</span>
-        </div>
-
-        <div className="sticker-picker-row" role="group" aria-label="选择今日贴纸">
-          {STICKERS.map((sticker) => {
-            const active = stickerId === sticker.id;
-            return (
-              <button
-                key={sticker.id}
-                type="button"
-                className={`sticker-chip ${active ? 'is-selected' : ''}`}
-                onClick={() => handleSelectSticker(sticker.id)}
-                title={`${sticker.label} · ${sticker.mood}`}
-                aria-pressed={active}
-              >
-                {sticker.render(28)}
-                <span>{sticker.mood}</span>
-              </button>
-            );
-          })}
+          <h3 className="section-title">今日日记</h3>
+          <span className="section-hint">自动保存</span>
         </div>
 
         <textarea
@@ -310,14 +278,14 @@ export function DayDetailPage({
           <h3 className="section-title">今日待办清单</h3>
           {todoState.kind === 'all_done' ? (
             <span className="all-done-banner">
-              <AllDoneStamp size={16} />
-              <span>全部完成 · 已盖章</span>
+              <Check size={13} strokeWidth={3} />
+              <span>全部完成</span>
             </span>
           ) : (
             <span className="section-hint">
               {todoState.total > 0
                 ? `已完成 ${todoState.completed}/${todoState.total}`
-                : '添加待办，全完自动盖章'}
+                : '添加待办事项'}
             </span>
           )}
         </div>

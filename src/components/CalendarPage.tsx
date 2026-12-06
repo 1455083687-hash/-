@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { DateKey, DiaryEntry, TodoItem } from '../types/models';
 import {
   WEEKDAY_HEADERS,
@@ -8,7 +8,6 @@ import {
   pad2,
 } from '../utils/date';
 import { computeDayTodoState } from '../utils/todoStatus';
-import { AllDoneStamp, TinyCatMark, getStickerById } from './Stickers';
 
 interface CalendarPageProps {
   year: number;
@@ -132,7 +131,7 @@ export function CalendarPage({
             const diary = diaries[cell.dateKey];
             const dayTodos = todosByDate[cell.dateKey] ?? [];
             const todoState = computeDayTodoState(dayTodos);
-            const sticker = getStickerById(diary?.stickerId);
+            const hasDiary = Boolean(diary?.content.trim());
 
             return (
               <button
@@ -156,19 +155,19 @@ export function CalendarPage({
                 </div>
 
                 <div className="day-cell-center">
-                  {sticker ? (
-                    <span className="day-sticker-wrap" title={sticker.label}>
-                      {sticker.render(30)}
+                  {hasDiary && (
+                    <span className="day-diary-pill" title="有日记记录">
+                      记
                     </span>
-                  ) : diary?.content.trim() ? (
-                    <span className="day-note-scribble" title="有日记记录">
-                      ✎
-                    </span>
-                  ) : null}
+                  )}
                 </div>
 
                 <div className="day-cell-bottom">
-                  {todoState.kind === 'all_done' && <AllDoneStamp size={17} />}
+                  {todoState.kind === 'all_done' && (
+                    <span className="minimal-done-badge" aria-label="当日待办全部完成">
+                      <Check size={11} strokeWidth={3} />
+                    </span>
+                  )}
                   {todoState.kind === 'partial' && todoState.displayMode === 'dots' && (
                     <span
                       className="todo-dots-row"
@@ -217,7 +216,6 @@ export function CalendarPage({
         </button>
 
         <div className="notebook-brand-mark" aria-hidden="true">
-          <TinyCatMark size={22} />
           <span>q-note</span>
         </div>
 

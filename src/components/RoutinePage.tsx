@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { RoutineCategory, RoutinePlanType, RoutineSlot } from '../types/models';
-import { AllDoneStamp, TinyCatMark } from './Stickers';
 
 interface RoutinePageProps {
   routines: RoutineSlot[];
@@ -40,7 +39,7 @@ function formatHours(totalMinutes: number): string {
 }
 
 export function RoutinePage({
-  routines,
+  routines = [],
   onAddSlot,
   onUpdateSlot,
   onToggleSlot,
@@ -121,7 +120,7 @@ export function RoutinePage({
           <h2 className="sheet-notes-heading">MY ROUTINE</h2>
           {allChecked && (
             <span className="all-done-banner">
-              <AllDoneStamp size={15} />
+              <Check size={13} strokeWidth={3} />
               <span>作息全达标</span>
             </span>
           )}
@@ -238,8 +237,7 @@ export function RoutinePage({
       {/* Timetable list */}
       {planSlots.length === 0 ? (
         <div className="empty-notes-state">
-          <TinyCatMark size={38} />
-          <p>还没有填写作息表，在上面添加你的第一条时间安排吧 ⏰</p>
+          <p>还没有填写作息表，在上面添加你的第一条时间安排吧</p>
         </div>
       ) : (
         <ul className="routine-list">
@@ -353,7 +351,6 @@ export function RoutinePage({
 
       <div className="notes-footer-mark">
         <span className="notes-brand-text">daily rhythm</span>
-        <TinyCatMark size={26} />
       </div>
     </div>
   );

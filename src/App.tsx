@@ -170,26 +170,34 @@ export function App() {
     }));
   };
 
+  const fallbackRoutines = useMemo(() => createInitialMockData(todayKey).routines, [todayKey]);
+  const activeRoutines = store.routines ?? fallbackRoutines;
+
   const handleAddRoutine = (slot: Omit<RoutineSlot, 'id' | 'checkedToday'>) => {
     const newSlot: RoutineSlot = {
       ...slot,
       id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       checkedToday: false,
     };
-    setStore((prev) => ({ ...prev, routines: [...prev.routines, newSlot] }));
+    setStore((prev) => ({
+      ...prev,
+      routines: [...(prev.routines ?? fallbackRoutines), newSlot],
+    }));
   };
 
   const handleUpdateRoutine = (id: string, patch: Partial<Omit<RoutineSlot, 'id'>>) => {
     setStore((prev) => ({
       ...prev,
-      routines: prev.routines.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+      routines: (prev.routines ?? fallbackRoutines).map((r) =>
+        r.id === id ? { ...r, ...patch } : r
+      ),
     }));
   };
 
   const handleToggleRoutine = (id: string) => {
     setStore((prev) => ({
       ...prev,
-      routines: prev.routines.map((r) =>
+      routines: (prev.routines ?? fallbackRoutines).map((r) =>
         r.id === id ? { ...r, checkedToday: !r.checkedToday } : r
       ),
     }));
@@ -198,7 +206,7 @@ export function App() {
   const handleDeleteRoutine = (id: string) => {
     setStore((prev) => ({
       ...prev,
-      routines: prev.routines.filter((r) => r.id !== id),
+      routines: (prev.routines ?? fallbackRoutines).filter((r) => r.id !== id),
     }));
   };
 
@@ -296,7 +304,7 @@ export function App() {
       {/* Main desk & leather notebook stage */}
       <main className="desk-stage">
         <div className="demo-ribbon" role="note">
-          交互 Demo · 模拟数据可自由编辑、勾选待办、切贴纸、左右滑动翻书
+          交互 Demo · 模拟数据可自由编辑日记、勾选待办、填写作息表、左右滑动翻书
         </div>
 
         <div className="leather-cover">
@@ -348,7 +356,7 @@ export function App() {
 
             {view === 'routine' && (
               <RoutinePage
-                routines={store.routines}
+                routines={activeRoutines}
                 onAddSlot={handleAddRoutine}
                 onUpdateSlot={handleUpdateRoutine}
                 onToggleSlot={handleToggleRoutine}

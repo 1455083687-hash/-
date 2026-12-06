@@ -48,8 +48,9 @@ describe('Q-style Calendar Todo Notebook Demo', () => {
       })
     );
 
-    expect(screen.getByText('今日手账日记')).toBeInTheDocument();
+    expect(screen.getByText('今日日记')).toBeInTheDocument();
     expect(screen.getByText('今日待办清单')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '选择今日贴纸' })).not.toBeInTheDocument();
 
     // Add a new todo and check off all incomplete todos
     const input = screen.getByLabelText('新增待办内容');
@@ -63,7 +64,7 @@ describe('Q-style Calendar Todo Notebook Demo', () => {
       await user.click(btn);
     }
 
-    expect(screen.getByText(/全部完成 · 已盖章/)).toBeInTheDocument();
+    expect(screen.getByText('全部完成')).toBeInTheDocument();
 
     // Edit diary and return immediately -> content should be flushed and preserved
     const textarea = screen.getByLabelText('日记内容');

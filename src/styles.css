@@ -464,18 +464,27 @@ button {
   min-height: 30px;
 }
 
-.day-sticker-wrap {
+.day-diary-pill {
   display: inline-flex;
-  transition: transform 0.16s ease;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #f5efe2;
+  color: #8a7760;
+  font-size: 11px;
+  font-weight: 600;
 }
 
-.day-cell:hover .day-sticker-wrap {
-  transform: scale(1.08) rotate(-3deg);
-}
-
-.day-note-scribble {
-  font-size: 14px;
-  color: #b79c7b;
+.minimal-done-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  background: var(--accent-mint-soft);
+  color: var(--accent-mint);
 }
 
 .day-cell-bottom {
