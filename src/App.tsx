@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, CalendarDays, ChevronDown, Clock, FileDown, Menu } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronDown, Clock, FileDown, Settings } from 'lucide-react';
 import { CalendarPage } from './components/CalendarPage';
 import { DayDetailPage } from './components/DayDetailPage';
 import { MonthlyNotesPage } from './components/MonthlyNotesPage';
@@ -262,14 +262,14 @@ export function App() {
     <div className="app-shell" data-theme={theme}>
       <header className="top-bar">
         <div className="top-bar-inner">
-          <div className="top-bar-left">
+          <nav className="top-bar-left" aria-label="主视图切换">
             <button
               type="button"
               className={`top-tab-btn ${view === 'calendar' || view === 'day' ? 'is-active' : ''}`}
               onClick={() => setView('calendar')}
               aria-label="月历视图"
             >
-              <CalendarDays size={15} />
+              <CalendarDays size={15} aria-hidden="true" />
               <span>月历</span>
             </button>
             <button
@@ -278,7 +278,7 @@ export function App() {
               onClick={() => setView('notes')}
               aria-label="月度 Notes 视图"
             >
-              <BookOpen size={15} />
+              <BookOpen size={15} aria-hidden="true" />
               <span>Notes</span>
             </button>
             <button
@@ -287,10 +287,10 @@ export function App() {
               onClick={() => setView('routine')}
               aria-label="作息表视图"
             >
-              <Clock size={15} />
+              <Clock size={15} aria-hidden="true" />
               <span>作息</span>
             </button>
-          </div>
+          </nav>
 
           <button
             type="button"
@@ -304,13 +304,13 @@ export function App() {
             <span>
               {shortYear}年{month}月
             </span>
-            <ChevronDown size={15} />
+            <ChevronDown size={15} aria-hidden="true" />
           </button>
 
           <div className="top-bar-right">
             <button
               type="button"
-              className="theme-quick-btn"
+              className="top-action-btn theme-quick-btn"
               onClick={() => setTheme((t) => (t === 'sky' ? 'bordeaux' : 'sky'))}
               aria-label={theme === 'sky' ? '切换为波尔多红主题' : '切换为天蓝色主题'}
               title={
@@ -319,25 +319,28 @@ export function App() {
                   : '当前：波尔多红（点击切天蓝色）'
               }
             >
-              <span className={`theme-swatch-dot is-${theme}`} />
+              <span className={`theme-swatch-dot is-${theme}`} aria-hidden="true" />
+              <span>主题</span>
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="top-action-btn"
               onClick={() => setPdfModalOpen(true)}
               aria-label="导出当月手账 PDF"
               title="导出当月手账 PDF"
             >
-              <FileDown size={18} />
+              <FileDown size={15} aria-hidden="true" />
+              <span>PDF</span>
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="top-action-btn"
               onClick={() => setSettingsModalOpen(true)}
               aria-label="打开设置与备份"
               title="设置与备份"
             >
-              <Menu size={19} />
+              <Settings size={15} aria-hidden="true" />
+              <span>设置</span>
             </button>
           </div>
         </div>
@@ -365,6 +368,7 @@ export function App() {
             {view === 'day' && (
               <DayDetailPage
                 dateKey={selectedDate}
+                todayKey={todayKey}
                 diary={monthData.diariesByDate[selectedDate]}
                 todos={monthData.todosByDate[selectedDate] ?? []}
                 images={monthData.imagesByDate[selectedDate] ?? []}
@@ -388,6 +392,7 @@ export function App() {
                 todosByDate={monthData.todosByDate}
                 imagesByDate={monthData.imagesByDate}
                 onSelectDate={handleSelectDateFromNotes}
+                onGoCalendar={() => setView('calendar')}
               />
             )}
 

@@ -7,7 +7,6 @@ import {
   WEEKDAY_HEADERS,
   getMonthGrid,
   getMonthNameEn,
-  pad2,
 } from '../utils/date';
 import { computeDayTodoState } from '../utils/todoStatus';
 
@@ -96,24 +95,17 @@ export function CalendarPage({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Sheet header like reference image 3: MY MAY | month / 05 */}
-      <div className="sheet-title-row">
-        <div className="sheet-title-left">
-          <h2 className="sheet-month-en">MY {getMonthNameEn(month)}</h2>
-          <button
-            type="button"
-            className="today-pill-btn"
-            onClick={onGoToday}
-            title="一键回到今天"
-          >
-            回今天
-          </button>
-        </div>
-        <div className="sheet-month-meta">
-          <span className="sheet-month-label">month</span>
-          <span className="sheet-month-slash">/</span>
-          <span className="sheet-month-num">{pad2(month)}</span>
-        </div>
+      {/* Compact sheet header: English month accent + Go Today button */}
+      <div className="sheet-title-row sheet-title-row--compact">
+        <h2 className="sheet-month-en">{getMonthNameEn(month)}</h2>
+        <button
+          type="button"
+          className="today-pill-btn"
+          onClick={onGoToday}
+          title="一键回到今天"
+        >
+          回今天
+        </button>
       </div>
 
       {/* Calendar grid */}
@@ -159,8 +151,8 @@ export function CalendarPage({
                 aria-label={`${cell.year}年${cell.month}月${cell.day}日${cell.isToday ? '（今天）' : ''}${cell.isOutOfRange ? '（超出范围）' : ''}`}
               >
                 <div className="day-cell-top">
-                  <span className="day-num">
-                    {pad2(cell.month)}/{pad2(cell.day)}
+                  <span className={`day-num ${cell.isCurrentMonth ? '' : 'is-overflow-num'}`}>
+                    {cell.isCurrentMonth ? cell.day : `${cell.month}/${cell.day}`}
                   </span>
                   {cell.isToday && <span className="today-dot-badge">今</span>}
                 </div>

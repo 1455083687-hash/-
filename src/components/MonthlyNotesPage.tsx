@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { CalendarDays, Check } from 'lucide-react';
 import type { DateKey, DiaryEntry, DiaryImage, TodoItem } from '../types/models';
-import { formatShortDateLabel, getDaysInMonth, formatDateKey, pad2 } from '../utils/date';
+import { formatShortDateLabel, getDaysInMonth, formatDateKey } from '../utils/date';
 import { sortTodos } from '../utils/todoStatus';
 
 interface MonthlyNotesPageProps {
@@ -11,6 +11,7 @@ interface MonthlyNotesPageProps {
   todosByDate: Record<DateKey, TodoItem[]>;
   imagesByDate: Record<DateKey, DiaryImage[]>;
   onSelectDate: (dateKey: DateKey) => void;
+  onGoCalendar?: () => void;
 }
 
 export function MonthlyNotesPage({
@@ -20,6 +21,7 @@ export function MonthlyNotesPage({
   todosByDate,
   imagesByDate,
   onSelectDate,
+  onGoCalendar,
 }: MonthlyNotesPageProps) {
   const [showTodos, setShowTodos] = useState(false);
 
@@ -36,13 +38,9 @@ export function MonthlyNotesPage({
 
   return (
     <div className="notebook-sheet notes-sheet">
-      <div className="sheet-title-row">
+      <div className="sheet-title-row sheet-title-row--compact">
         <h2 className="sheet-notes-heading">Notes</h2>
-        <div className="sheet-month-meta">
-          <span className="sheet-month-label">month</span>
-          <span className="sheet-month-slash">/</span>
-          <span className="sheet-month-num">{pad2(month)}</span>
-        </div>
+        <span className="sheet-month-sub-label">{month}月手账</span>
       </div>
 
       <div className="notes-filter-bar">
@@ -59,7 +57,13 @@ export function MonthlyNotesPage({
 
       {entries.length === 0 ? (
         <div className="empty-notes-state">
-          <p>这个月还没有写日记呢，点回月历选一天记点什么吧</p>
+          <p>这个月还没有记录，选一天开始写下第一笔吧</p>
+          {onGoCalendar && (
+            <button type="button" className="empty-action-btn" onClick={onGoCalendar}>
+              <CalendarDays size={16} aria-hidden="true" />
+              <span>去记录</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="notes-timeline">

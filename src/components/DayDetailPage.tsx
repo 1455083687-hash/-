@@ -12,7 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import type { DateKey, DiaryEntry, DiaryImage, SaveStatus, TodoItem } from '../types/models';
-import { MAX_YEAR, MIN_YEAR, formatDateKey, formatFullDateZh } from '../utils/date';
+import {
+  MAX_YEAR,
+  MIN_YEAR,
+  formatDateKey,
+  formatFullDateZh,
+  getTodayDateKey,
+  parseDateKey,
+} from '../utils/date';
 import {
   MAX_IMAGES_PER_DAY,
   compressImageFile,
@@ -27,6 +34,7 @@ const MAX_DATE_KEY = formatDateKey(MAX_YEAR, 12, 31);
 
 interface DayDetailPageProps {
   dateKey: DateKey;
+  todayKey?: DateKey;
   diary: DiaryEntry | undefined;
   todos: TodoItem[];
   images: DiaryImage[];
@@ -43,6 +51,7 @@ interface DayDetailPageProps {
 
 export function DayDetailPage({
   dateKey,
+  todayKey,
   diary,
   todos,
   images,
@@ -245,6 +254,23 @@ export function DayDetailPage({
   const canPrevDay = dateKey > MIN_DATE_KEY;
   const canNextDay = dateKey < MAX_DATE_KEY;
 
+  const resolvedTodayKey = todayKey ?? getTodayDateKey();
+  const isSelectedToday = dateKey === resolvedTodayKey;
+  const { month: selectedMonth, day: selectedDay } = parseDateKey(dateKey);
+  const shortDateZh = `${selectedMonth}月${selectedDay}日`;
+
+  const diarySectionTitle = isSelectedToday ? '今日日记' : '当日日记';
+  const diaryPlaceholder = isSelectedToday
+    ? '写下今天的碎碎念、小确幸或奇思妙想吧……'
+    : `写下${shortDateZh}的碎碎念、小确幸或奇思妙想吧……`;
+  const todoSectionTitle = isSelectedToday ? '今日待办' : '当日待办';
+  const todoPlaceholder = isSelectedToday
+    ? '记一条今天要做的事……'
+    : `记一条${shortDateZh}要做的事……`;
+  const todoEmptyHint = isSelectedToday
+    ? '今天还没有安排待办，轻松一下吧 ☕'
+    : `${shortDateZh}还没有安排待办`;
+
   return (
     <div className="notebook-sheet day-detail-sheet">
       {/* Top day navigation bar */}
@@ -311,9 +337,11 @@ export function DayDetailPage({
       )}
 
       {/* Upper Section: Diary */}
-      <section className="detail-section diary-section" aria-label="今日日记">
+      <section className="detail-section diary-section" aria-labelledby="diary-section-title">
         <div className="section-header-row">
-          <h3 className="section-title">今日日记</h3>
+          <h3 id="diary-section-title" className="section-title">
+            {diarySectionTitle}
+          </h3>
           <span className="section-hint">本地自动保存</span>
         </div>
 
@@ -321,7 +349,7 @@ export function DayDetailPage({
           className="diary-textarea"
           value={content}
           onChange={(e) => handleContentChange(e.target.value)}
-          placeholder="写下今天的碎碎念、小确幸或奇思妙想吧……"
+          placeholder={diaryPlaceholder}
           rows={5}
           aria-label="日记内容"
         />
@@ -377,9 +405,11 @@ export function DayDetailPage({
       <div className="paper-divider" />
 
       {/* Lower Section: Todo List */}
-      <section className="detail-section todo-section" aria-label="今日待办清单">
+      <section className="detail-section todo-section" aria-labelledby="todo-section-title">
         <div className="section-header-row">
-          <h3 className="section-title">今日待办清单</h3>
+          <h3 id="todo-section-title" className="section-title">
+            {todoSectionTitle}
+          </h3>
           {todoState.kind === 'all_done' ? (
             <span className="all-done-banner">
               <Check size={13} strokeWidth={3} />
@@ -400,7 +430,7 @@ export function DayDetailPage({
             className="todo-add-input"
             value={newTodoText}
             onChange={(e) => setNewTodoText(e.target.value)}
-            placeholder="记一条今天要做的事……"
+            placeholder={todoPlaceholder}
             aria-label="新增待办内容"
           />
           <button type="submit" className="todo-add-btn" aria-label="添加待办">
@@ -412,7 +442,7 @@ export function DayDetailPage({
         {todoError && <p className="inline-error-text">{todoError}</p>}
 
         {sortedTodos.length === 0 ? (
-          <p className="empty-hint-box">今天还没有安排待办，轻松一下吧 ☕</p>
+          <p className="empty-hint-box">{todoEmptyHint}</p>
         ) : (
           <ul className="todo-list">
             {sortedTodos.map((item) => {

@@ -65,7 +65,7 @@ describe('V1 Calendar Todo Notebook App (IndexedDB-backed)', () => {
     );
 
     expect(screen.getByText('今日日记')).toBeInTheDocument();
-    expect(screen.getByText('今日待办清单')).toBeInTheDocument();
+    expect(screen.getByText('今日待办')).toBeInTheDocument();
 
     // Add a todo and complete it
     await user.type(screen.getByLabelText('新增待办内容'), '完成 V1 测试');
@@ -134,14 +134,48 @@ describe('V1 Calendar Todo Notebook App (IndexedDB-backed)', () => {
     expect(window.localStorage.getItem('q-notebook-theme')).toBe('sky');
   });
 
-  it('switches to Monthly Notes view and opens PDF export modal', async () => {
+  it('switches to Monthly Notes view, navigates back via 去记录 CTA, and opens PDF export modal', async () => {
     const user = userEvent.setup();
     render(<App />);
+
+    // Top bar action buttons carry clear visible labels
+    expect(screen.getByRole('button', { name: '切换为波尔多红主题' })).toHaveTextContent('主题');
+    expect(screen.getByRole('button', { name: '导出当月手账 PDF' })).toHaveTextContent('PDF');
+    expect(screen.getByRole('button', { name: '打开设置与备份' })).toHaveTextContent('设置');
 
     await user.click(screen.getByRole('button', { name: '月度 Notes 视图' }));
     expect(screen.getByRole('heading', { name: 'Notes' })).toBeInTheDocument();
 
+    // Empty Notes state provides a direct "去记录" button back to the calendar
+    await user.click(screen.getByRole('button', { name: '去记录' }));
+    const today = parseDateKey(getTodayDateKey());
+    expect(screen.getByRole('grid', { name: `${today.year}年${today.month}月日历` })).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: '导出当月手账 PDF' }));
     expect(screen.getByText(/手账 PDF 导出/)).toBeInTheDocument();
+  });
+
+  it('uses date-accurate copy for non-today dates and simplified day numbers in calendar', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const today = parseDateKey(getTodayDateKey());
+
+    // Current-month day cell shows day number only (not MM/DD)
+    const todayCell = screen.getByRole('button', {
+      name: `${today.year}年${today.month}月${today.day}日（今天）`,
+    });
+    expect(todayCell).toHaveTextContent(String(today.day));
+    expect(todayCell.textContent).not.toContain('/');
+
+    // Enter today then shift to previous day (past date)
+    await user.click(todayCell);
+    expect(screen.getByText('今日日记')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '前一天' }));
+    expect(screen.getByText('当日日记')).toBeInTheDocument();
+    expect(screen.getByText('当日待办')).toBeInTheDocument();
+    expect(screen.queryByText('今日日记')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('日记内容').getAttribute('placeholder')).not.toContain('今天');
+    expect(screen.getByLabelText('新增待办内容').getAttribute('placeholder')).not.toContain('今天');
   });
 });
