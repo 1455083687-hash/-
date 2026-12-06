@@ -90,9 +90,11 @@ body,
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   color: inherit;
+  touch-action: manipulation;
 }
 
 button {
@@ -1962,5 +1964,29 @@ dialog::backdrop {
   }
   .sticker-picker-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* Prevent iOS Safari auto-zoom on focus (requires >= 16px on all form controls) */
+  input,
+  textarea,
+  select,
+  .diary-textarea,
+  .todo-add-input,
+  .todo-edit-input,
+  .routine-time-input,
+  .routine-cat-select {
+    font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .diary-textarea,
+  .todo-add-input,
+  .todo-edit-input,
+  .routine-time-input,
+  .routine-cat-select {
+    font-size: 16px;
   }
 }
