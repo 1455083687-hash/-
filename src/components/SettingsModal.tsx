@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Download, RotateCcw, Upload } from 'lucide-react';
-import type { BackupImportMode } from '../types/models';
+import type { BackupImportMode, ThemeId } from '../types/models';
 import { ModalDialog } from './ModalDialog';
 
 interface SettingsModalProps {
   open: boolean;
+  theme: ThemeId;
+  onChangeTheme: (theme: ThemeId) => void;
   diaryCount: number;
   todoCount: number;
   imageCount: number;
@@ -15,6 +17,8 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   open,
+  theme,
+  onChangeTheme,
   diaryCount,
   todoCount,
   imageCount,
@@ -44,6 +48,38 @@ export function SettingsModal({
       maxWidth={420}
     >
       <div className="settings-panel">
+        <div className="settings-block">
+          <h4>手账主题配色</h4>
+          <div className="theme-picker-grid" role="radiogroup" aria-label="选择手账主题配色">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme === 'sky'}
+              className={`theme-choice-card ${theme === 'sky' ? 'is-active' : ''}`}
+              onClick={() => onChangeTheme('sky')}
+            >
+              <span className="theme-preview-chip is-sky" />
+              <div>
+                <strong>天蓝色</strong>
+                <span>清新通透</span>
+              </div>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme === 'bordeaux'}
+              className={`theme-choice-card ${theme === 'bordeaux' ? 'is-active' : ''}`}
+              onClick={() => onChangeTheme('bordeaux')}
+            >
+              <span className="theme-preview-chip is-bordeaux" />
+              <div>
+                <strong>波尔多红</strong>
+                <span>复古优雅</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
         <div className="settings-stat-card">
           <div className="settings-stat-item">
             <strong>{diaryCount}</strong>

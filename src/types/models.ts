@@ -47,6 +47,8 @@ export interface BackupPreview {
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+export type ThemeId = 'sky' | 'bordeaux';
+
 export type RoutinePlanType = 'weekday' | 'weekend';
 
 export type RoutineCategory = 'sleep' | 'meal' | 'focus' | 'exercise' | 'relax';

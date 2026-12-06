@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, CalendarDays, ChevronDown, Clock, FileDown, Menu } from 'lucide-react';
 import { CalendarPage } from './components/CalendarPage';
 import { DayDetailPage } from './components/DayDetailPage';
@@ -8,18 +8,32 @@ import { RoutinePage } from './components/RoutinePage';
 import { SettingsModal } from './components/SettingsModal';
 import { YearOverviewModal } from './components/YearOverviewModal';
 import { createInitialMockData, type DemoStoreState } from './data/mockData';
-import type { DateKey, DiaryImage, RoutineSlot, TodoItem } from './types/models';
+import type { DateKey, DiaryImage, RoutineSlot, ThemeId, TodoItem } from './types/models';
 import { getTodayDateKey, parseDateKey, shiftDateKey, shiftMonth } from './utils/date';
 import { hashString } from './utils/image';
 
 type ActiveView = 'calendar' | 'day' | 'notes' | 'routine';
+
+const THEME_META_COLOR: Record<ThemeId, string> = {
+  sky: '#eef6fc',
+  bordeaux: '#faf1f2',
+};
 
 export function App() {
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const todayParts = useMemo(() => parseDateKey(todayKey), [todayKey]);
 
   const [store, setStore] = useState<DemoStoreState>(() => createInitialMockData(todayKey));
+  const [theme, setTheme] = useState<ThemeId>('sky');
   const [view, setView] = useState<ActiveView>('calendar');
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', THEME_META_COLOR[theme]);
+    }
+  }, [theme]);
   const [year, setYear] = useState(todayParts.year);
   const [month, setMonth] = useState(todayParts.month);
   const [selectedDate, setSelectedDate] = useState<DateKey>(todayKey);
@@ -231,8 +245,8 @@ export function App() {
   const shortYear = String(year).slice(-2);
 
   return (
-    <div className="app-shell">
-      {/* Top butter-yellow bar inspired by reference images */}
+    <div className="app-shell" data-theme={theme}>
+      {/* Top bar */}
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="top-bar-left">
@@ -279,6 +293,15 @@ export function App() {
           </button>
 
           <div className="top-bar-right">
+            <button
+              type="button"
+              className="theme-quick-btn"
+              onClick={() => setTheme((t) => (t === 'sky' ? 'bordeaux' : 'sky'))}
+              aria-label={theme === 'sky' ? '切换为波尔多红主题' : '切换为天蓝色主题'}
+              title={theme === 'sky' ? '当前：天蓝色（点击切波尔多红）' : '当前：波尔多红（点击切天蓝色）'}
+            >
+              <span className={`theme-swatch-dot is-${theme}`} />
+            </button>
             <button
               type="button"
               className="icon-btn"
@@ -399,6 +422,8 @@ export function App() {
 
       <SettingsModal
         open={settingsModalOpen}
+        theme={theme}
+        onChangeTheme={setTheme}
         diaryCount={Object.keys(store.diaries).length}
         todoCount={store.todos.length}
         imageCount={store.images.length}

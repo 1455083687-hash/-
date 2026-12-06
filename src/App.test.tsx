@@ -130,4 +130,20 @@ describe('Q-style Calendar Todo Notebook Demo', () => {
     await user.click(screen.getByRole('button', { name: '删除作息：午后画小插画' }));
     expect(screen.queryByText('午后画小插画')).not.toBeInTheDocument();
   });
+
+  it('switches between Sky Blue and Bordeaux Red themes from top bar and settings', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('sky');
+
+    // Toggle via quick button in top bar
+    await user.click(screen.getByRole('button', { name: '切换为波尔多红主题' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('bordeaux');
+
+    // Switch back to Sky Blue via Settings modal
+    await user.click(screen.getByRole('button', { name: '打开设置与备份' }));
+    await user.click(screen.getByRole('radio', { name: /天蓝色/ }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('sky');
+  });
 });
