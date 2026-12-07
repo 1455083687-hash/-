@@ -16,6 +16,9 @@ import {
   getRoutineCheckinsByDate,
   getTodosByDate,
   getYearSummary,
+  moveIncompleteTodosToDate,
+  moveTodoToDate,
+  rolloverOverdueTodos,
   saveDiary,
   toggleRoutineCheckin,
   updateRoutineSlot,
@@ -154,5 +157,40 @@ describe('IndexedDB repository', () => {
     expect(await getAllRoutineSlots(testDb)).toHaveLength(0);
     expect(await getRoutineCheckinsByDate('2026-12-06', testDb)).toHaveLength(0);
     expect(await getRoutineCheckinsByDate('2026-12-05', testDb)).toHaveLength(1);
+  });
+
+  it('moves single/batch incomplete todos to next day and rolls over overdue todos without touching completed or future items', async () => {
+    const doneYesterday = await addTodo('2026-12-06', '已完成项', testDb);
+    await updateTodo(doneYesterday.id, { completed: true }, testDb);
+    const pendingYesterday = await addTodo('2026-12-06', '浇花', testDb);
+    const pendingOlder = await addTodo('2026-12-04', '泡脚', testDb);
+    const futureTodo = await addTodo('2026-12-09', '看牙医', testDb);
+
+    // Auto-rollover to 2026-12-07 moves only incomplete past todos (< 2026-12-07)
+    const rolledCount = await rolloverOverdueTodos('2026-12-07', testDb);
+    expect(rolledCount).toBe(2);
+
+    const dec6Todos = await getTodosByDate('2026-12-06', testDb);
+    expect(dec6Todos.map((t) => t.id)).toEqual([doneYesterday.id]);
+
+    const dec7Todos = await getTodosByDate('2026-12-07', testDb);
+    expect(dec7Todos.map((t) => t.id).sort()).toEqual(
+      [pendingYesterday.id, pendingOlder.id].sort()
+    );
+    expect((await getTodosByDate('2026-12-09', testDb)).map((t) => t.id)).toEqual([futureTodo.id]);
+
+    // Single move preserves id & ignores completed todos
+    expect(await moveTodoToDate(doneYesterday.id, '2026-12-07', testDb)).toBeUndefined();
+    const movedOne = await moveTodoToDate(pendingYesterday.id, '2026-12-08', testDb);
+    expect(movedOne?.id).toBe(pendingYesterday.id);
+    expect(movedOne?.date).toBe('2026-12-08');
+
+    // Batch move moves remaining incomplete todos on 2026-12-07 to 2026-12-08
+    const movedBatch = await moveIncompleteTodosToDate('2026-12-07', '2026-12-08', testDb);
+    expect(movedBatch).toBe(1);
+    expect(await getTodosByDate('2026-12-07', testDb)).toHaveLength(0);
+    expect((await getTodosByDate('2026-12-08', testDb)).map((t) => t.id).sort()).toEqual(
+      [pendingYesterday.id, pendingOlder.id].sort()
+    );
   });
 });

@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  CornerDownRight,
   ImagePlus,
   Pencil,
   Plus,
@@ -19,6 +20,7 @@ import {
   formatFullDateZh,
   getTodayDateKey,
   parseDateKey,
+  shiftDateKey,
 } from '../utils/date';
 import {
   MAX_IMAGES_PER_DAY,
@@ -45,6 +47,8 @@ interface DayDetailPageProps {
   onToggleTodo: (id: string) => Promise<void>;
   onEditTodo: (id: string, title: string) => Promise<void>;
   onDeleteTodo: (id: string) => Promise<void>;
+  onPostponeTodo?: (id: string, fromDate: DateKey) => Promise<void>;
+  onPostponeAllTodos?: (fromDate: DateKey) => Promise<number>;
   onAddImage: (dateKey: DateKey, image: CompressedImageResult) => Promise<void>;
   onDeleteImage: (id: string) => Promise<void>;
 }
@@ -62,6 +66,8 @@ export function DayDetailPage({
   onToggleTodo,
   onEditTodo,
   onDeleteTodo,
+  onPostponeTodo,
+  onPostponeAllTodos,
   onAddImage,
   onDeleteImage,
 }: DayDetailPageProps) {
@@ -72,6 +78,10 @@ export function DayDetailPage({
 
   const [newTodoText, setNewTodoText] = useState('');
   const [todoError, setTodoError] = useState<string | null>(null);
+  const [postponeFeedback, setPostponeFeedback] = useState<{
+    count: number;
+    targetDate: DateKey;
+  } | null>(null);
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [editingTodoText, setEditingTodoText] = useState('');
 
@@ -90,6 +100,7 @@ export function DayDetailPage({
     setPendingNav(null);
     setImageError(null);
     setTodoError(null);
+    setPostponeFeedback(null);
     setEditingTodoId(null);
     latestDraftRef.current = {
       dateKey,
@@ -251,6 +262,7 @@ export function DayDetailPage({
 
   const sortedTodos = sortTodos(todos);
   const todoState = computeDayTodoState(todos);
+  const incompleteCount = todos.filter((t) => !t.completed).length;
   const canPrevDay = dateKey > MIN_DATE_KEY;
   const canNextDay = dateKey < MAX_DATE_KEY;
 
@@ -258,6 +270,38 @@ export function DayDetailPage({
   const isSelectedToday = dateKey === resolvedTodayKey;
   const { month: selectedMonth, day: selectedDay } = parseDateKey(dateKey);
   const shortDateZh = `${selectedMonth}月${selectedDay}日`;
+  const postponeLabel = isSelectedToday ? '顺延到明天' : '顺延至次日';
+
+  const handlePostponeSingle = async (id: string) => {
+    if (!onPostponeTodo || !canNextDay) return;
+    setTodoError(null);
+    try {
+      const targetDate = shiftDateKey(dateKey, 1);
+      await onPostponeTodo(id, dateKey);
+      setPostponeFeedback({ count: 1, targetDate });
+    } catch (err) {
+      setTodoError(err instanceof Error ? err.message : '顺延待办失败');
+    }
+  };
+
+  const handlePostponeAll = async () => {
+    if (!onPostponeAllTodos || !canNextDay || incompleteCount === 0) return;
+    setTodoError(null);
+    try {
+      const targetDate = shiftDateKey(dateKey, 1);
+      const moved = await onPostponeAllTodos(dateKey);
+      if (moved > 0) {
+        setPostponeFeedback({ count: moved, targetDate });
+      }
+    } catch (err) {
+      setTodoError(err instanceof Error ? err.message : '批量顺延待办失败');
+    }
+  };
+
+  const formatTargetDateZh = (target: DateKey) => {
+    const p = parseDateKey(target);
+    return `${p.month}月${p.day}日`;
+  };
 
   const diarySectionTitle = isSelectedToday ? '今日日记' : '当日日记';
   const diaryPlaceholder = isSelectedToday
@@ -410,18 +454,31 @@ export function DayDetailPage({
           <h3 id="todo-section-title" className="section-title">
             {todoSectionTitle}
           </h3>
-          {todoState.kind === 'all_done' ? (
-            <span className="all-done-banner">
-              <Check size={13} strokeWidth={3} />
-              <span>全部完成</span>
-            </span>
-          ) : (
-            <span className="section-hint">
-              {todoState.total > 0
-                ? `已完成 ${todoState.completed}/${todoState.total}`
-                : '添加待办事项'}
-            </span>
-          )}
+          <div className="todo-header-right">
+            {incompleteCount > 0 && canNextDay && onPostponeAllTodos && (
+              <button
+                type="button"
+                className="postpone-all-btn"
+                onClick={() => void handlePostponeAll()}
+                title={`将当前 ${incompleteCount} 条未完成待办${postponeLabel}`}
+              >
+                <CornerDownRight size={13} aria-hidden="true" />
+                <span>{postponeLabel}</span>
+              </button>
+            )}
+            {todoState.kind === 'all_done' ? (
+              <span className="all-done-banner">
+                <Check size={13} strokeWidth={3} />
+                <span>全部完成</span>
+              </span>
+            ) : (
+              <span className="section-hint">
+                {todoState.total > 0
+                  ? `已完成 ${todoState.completed}/${todoState.total}`
+                  : '添加待办事项'}
+              </span>
+            )}
+          </div>
         </div>
 
         <form className="todo-add-form" onSubmit={(e) => void handleSubmitTodo(e)}>
@@ -438,6 +495,31 @@ export function DayDetailPage({
             <span>添加</span>
           </button>
         </form>
+
+        {postponeFeedback && (
+          <div className="postpone-feedback-bar" role="status" aria-live="polite">
+            <span>
+              已将 {postponeFeedback.count} 条待办顺延至 {formatTargetDateZh(postponeFeedback.targetDate)}
+            </span>
+            <div className="postpone-feedback-actions">
+              <button
+                type="button"
+                className="today-pill-btn"
+                onClick={() => void runInAppNavigation(() => onShiftDay(1))}
+              >
+                去查看
+              </button>
+              <button
+                type="button"
+                className="icon-btn icon-btn-xs"
+                aria-label="关闭顺延提示"
+                onClick={() => setPostponeFeedback(null)}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {todoError && <p className="inline-error-text">{todoError}</p>}
 
@@ -485,6 +567,17 @@ export function DayDetailPage({
                   )}
 
                   <div className="todo-actions">
+                    {!item.completed && canNextDay && onPostponeTodo && (
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn-xs"
+                        aria-label={`${postponeLabel}：${item.title}`}
+                        title={postponeLabel}
+                        onClick={() => void handlePostponeSingle(item.id)}
+                      >
+                        <CornerDownRight size={13} aria-hidden="true" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="icon-btn icon-btn-xs"

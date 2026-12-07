@@ -22,6 +22,8 @@ interface SettingsModalProps {
   open: boolean;
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
+  autoRollover: boolean;
+  onChangeAutoRollover: (enabled: boolean) => Promise<number>;
   diaryCount: number;
   todoCount: number;
   imageCount: number;
@@ -40,6 +42,8 @@ export function SettingsModal({
   open,
   theme,
   onChangeTheme,
+  autoRollover,
+  onChangeAutoRollover,
   diaryCount,
   todoCount,
   imageCount,
@@ -213,6 +217,41 @@ export function SettingsModal({
               </div>
             </button>
           </div>
+        </div>
+
+        <div className="settings-block">
+          <h4>待办顺延</h4>
+          <label className="settings-switch-row" htmlFor="auto-rollover-toggle">
+            <div className="settings-switch-text">
+              <strong>未完成待办自动顺延到今天</strong>
+              <span>次日打开手账时，自动把过去未完成的待办移至今天，无需重复添加</span>
+            </div>
+            <input
+              id="auto-rollover-toggle"
+              type="checkbox"
+              className="settings-switch-input"
+              checked={autoRollover}
+              onChange={async (e) => {
+                const next = e.target.checked;
+                setError(null);
+                setNotice(null);
+                try {
+                  const moved = await onChangeAutoRollover(next);
+                  if (next && moved > 0) {
+                    setNotice(`已开启自动顺延，并将 ${moved} 条往期未完成待办顺延至今天`);
+                  } else {
+                    setNotice(
+                      next
+                        ? '已开启未完成待办自动顺延'
+                        : '已关闭自动顺延（仍可在单日页手动顺延）'
+                    );
+                  }
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : '更新自动顺延设置失败');
+                }
+              }}
+            />
+          </label>
         </div>
 
         <div className="settings-stat-card">

@@ -122,6 +122,83 @@ export async function deleteTodo(id: string, database: QNotebookDB = db): Promis
   });
 }
 
+/**
+ * Moves a single incomplete todo to targetDate (in-place update preserving id & createdAt).
+ */
+export async function moveTodoToDate(
+  id: string,
+  targetDate: DateKey,
+  database: QNotebookDB = db
+): Promise<TodoItem | undefined> {
+  return runWrite(async () => {
+    const existing = await database.todos.get(id);
+    if (!existing || existing.completed) return undefined;
+    if (existing.date === targetDate) return existing;
+    const updated: TodoItem = {
+      ...existing,
+      date: targetDate,
+      updatedAt: Date.now(),
+    };
+    await database.todos.put(updated);
+    return updated;
+  });
+}
+
+/**
+ * Moves all incomplete todos from a specific date to targetDate in a single atomic transaction.
+ * Returns the number of todos moved.
+ */
+export async function moveIncompleteTodosToDate(
+  fromDate: DateKey,
+  targetDate: DateKey,
+  database: QNotebookDB = db
+): Promise<number> {
+  if (fromDate === targetDate) return 0;
+  return runWrite(async () => {
+    return database.transaction('rw', database.todos, async () => {
+      const candidates = await database.todos.where('date').equals(fromDate).toArray();
+      const incomplete = candidates.filter((t) => !t.completed);
+      if (incomplete.length === 0) return 0;
+      const now = Date.now();
+      await database.todos.bulkPut(
+        incomplete.map((t) => ({
+          ...t,
+          date: targetDate,
+          updatedAt: now,
+        }))
+      );
+      return incomplete.length;
+    });
+  });
+}
+
+/**
+ * Automatically rolls over all incomplete todos from past dates (< todayKey) to todayKey.
+ * Preserves id & createdAt and updates date & updatedAt so backup merge stays compatible.
+ * Returns the number of todos rolled over.
+ */
+export async function rolloverOverdueTodos(
+  todayKey: DateKey = getTodayDateKey(),
+  database: QNotebookDB = db
+): Promise<number> {
+  return runWrite(async () => {
+    return database.transaction('rw', database.todos, async () => {
+      const pastTodos = await database.todos.where('date').below(todayKey).toArray();
+      const incomplete = pastTodos.filter((t) => !t.completed);
+      if (incomplete.length === 0) return 0;
+      const now = Date.now();
+      await database.todos.bulkPut(
+        incomplete.map((t) => ({
+          ...t,
+          date: todayKey,
+          updatedAt: now,
+        }))
+      );
+      return incomplete.length;
+    });
+  });
+}
+
 // --- Images ---
 
 export async function getImagesByDate(

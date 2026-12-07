@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, CalendarDays, ChevronDown, Clock, FileDown, Settings } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronDown, Clock, FileDown, Settings, X } from 'lucide-react';
 import { CalendarPage } from './components/CalendarPage';
 import { DayDetailPage } from './components/DayDetailPage';
 import { MonthlyNotesPage } from './components/MonthlyNotesPage';
@@ -20,6 +20,9 @@ import {
   getMonthData,
   getRoutineCheckinsByDate,
   getYearSummary,
+  moveIncompleteTodosToDate,
+  moveTodoToDate,
+  rolloverOverdueTodos,
   saveDiary,
   toggleRoutineCheckin,
   updateRoutineSlot,
@@ -35,6 +38,8 @@ import type { CompressedImageResult } from './utils/image';
 type ActiveView = 'calendar' | 'day' | 'notes' | 'routine';
 
 const THEME_STORAGE_KEY = 'q-notebook-theme';
+const AUTO_ROLLOVER_STORAGE_KEY = 'q-notebook-auto-rollover';
+const LAST_ROLLOVER_DATE_KEY = 'q-notebook-last-rollover-date';
 
 const THEME_META_COLOR: Record<ThemeId, string> = {
   sky: '#eef6fc',
@@ -51,6 +56,32 @@ function readSavedTheme(): ThemeId {
   return 'sky';
 }
 
+function readAutoRolloverSetting(): boolean {
+  try {
+    const saved = window.localStorage.getItem(AUTO_ROLLOVER_STORAGE_KEY);
+    if (saved === 'false') return false;
+  } catch {
+    // Ignore storage read errors
+  }
+  return true;
+}
+
+function readLastRolloverDate(): DateKey | null {
+  try {
+    return window.localStorage.getItem(LAST_ROLLOVER_DATE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeLastRolloverDate(dateKey: DateKey): void {
+  try {
+    window.localStorage.setItem(LAST_ROLLOVER_DATE_KEY, dateKey);
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 const EMPTY_MONTH: MonthDataSnapshot = {
   diariesByDate: {},
   todosByDate: {},
@@ -58,10 +89,12 @@ const EMPTY_MONTH: MonthDataSnapshot = {
 };
 
 export function App() {
-  const todayKey = useMemo(() => getTodayDateKey(), []);
+  const [todayKey, setTodayKey] = useState<DateKey>(() => getTodayDateKey());
   const todayParts = useMemo(() => parseDateKey(todayKey), [todayKey]);
 
   const [theme, setTheme] = useState<ThemeId>(readSavedTheme);
+  const [autoRollover, setAutoRollover] = useState<boolean>(readAutoRolloverSetting);
+  const [rolloverNotice, setRolloverNotice] = useState<number | null>(null);
   const [view, setView] = useState<ActiveView>('calendar');
   const [year, setYear] = useState(todayParts.year);
   const [month, setMonth] = useState(todayParts.month);
@@ -125,6 +158,45 @@ export function App() {
   const refreshAll = useCallback(async () => {
     await Promise.all([refreshMonthData(year, month), refreshRoutines()]);
   }, [refreshMonthData, refreshRoutines, year, month]);
+
+  // Refresh todayKey when returning to the app after midnight
+  useEffect(() => {
+    const syncToday = () => {
+      if (document.visibilityState === 'visible') {
+        const current = getTodayDateKey();
+        setTodayKey((prev) => (prev === current ? prev : current));
+      }
+    };
+    document.addEventListener('visibilitychange', syncToday);
+    window.addEventListener('focus', syncToday);
+    return () => {
+      document.removeEventListener('visibilitychange', syncToday);
+      window.removeEventListener('focus', syncToday);
+    };
+  }, []);
+
+  // Auto-rollover past incomplete todos to today once per natural day when enabled
+  useEffect(() => {
+    if (!autoRollover) return;
+    if (readLastRolloverDate() === todayKey) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const movedCount = await rolloverOverdueTodos(todayKey);
+        if (cancelled) return;
+        writeLastRolloverDate(todayKey);
+        if (movedCount > 0) {
+          setRolloverNotice(movedCount);
+          await refreshMonthData(year, month);
+        }
+      } catch {
+        // Ignore transient storage errors during startup rollover
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [autoRollover, todayKey, year, month, refreshMonthData]);
 
   useEffect(() => {
     void refreshMonthData(year, month);
@@ -212,6 +284,42 @@ export function App() {
   const handleDeleteTodo = async (id: string) => {
     await deleteTodo(id);
     await refreshMonthData(year, month);
+  };
+
+  const handlePostponeTodo = async (id: string, fromDate: DateKey) => {
+    const nextDate = shiftDateKey(fromDate, 1);
+    if (nextDate === fromDate) return;
+    await moveTodoToDate(id, nextDate);
+    await refreshMonthData(year, month);
+  };
+
+  const handlePostponeAllTodos = async (fromDate: DateKey): Promise<number> => {
+    const nextDate = shiftDateKey(fromDate, 1);
+    if (nextDate === fromDate) return 0;
+    const moved = await moveIncompleteTodosToDate(fromDate, nextDate);
+    if (moved > 0) {
+      await refreshMonthData(year, month);
+    }
+    return moved;
+  };
+
+  const handleChangeAutoRollover = async (enabled: boolean): Promise<number> => {
+    setAutoRollover(enabled);
+    try {
+      window.localStorage.setItem(AUTO_ROLLOVER_STORAGE_KEY, String(enabled));
+    } catch {
+      // Ignore storage write errors
+    }
+    if (!enabled) {
+      setRolloverNotice(null);
+      return 0;
+    }
+    const moved = await rolloverOverdueTodos(todayKey);
+    writeLastRolloverDate(todayKey);
+    if (moved > 0) {
+      await refreshMonthData(year, month);
+    }
+    return moved;
   };
 
   const handleAddImage = async (dateKey: DateKey, compressed: CompressedImageResult) => {
@@ -347,6 +455,34 @@ export function App() {
       </header>
 
       <main className="desk-stage">
+        {rolloverNotice !== null && (
+          <div className="rollover-toast-banner" role="status" aria-live="polite">
+            <span>已自动将 {rolloverNotice} 条往期未完成待办顺延到今天</span>
+            <div className="rollover-toast-actions">
+              <button
+                type="button"
+                className="today-pill-btn"
+                onClick={() => {
+                  setYear(todayParts.year);
+                  setMonth(todayParts.month);
+                  setSelectedDate(todayKey);
+                  setView('day');
+                  setRolloverNotice(null);
+                }}
+              >
+                查看今天
+              </button>
+              <button
+                type="button"
+                className="icon-btn icon-btn-xs"
+                aria-label="关闭顺延提示"
+                onClick={() => setRolloverNotice(null)}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
         <div className="leather-cover">
           <div className="notebook-spine" aria-hidden="true" />
           <div className="paper-stage">
@@ -379,6 +515,8 @@ export function App() {
                 onToggleTodo={handleToggleTodo}
                 onEditTodo={handleEditTodo}
                 onDeleteTodo={handleDeleteTodo}
+                onPostponeTodo={handlePostponeTodo}
+                onPostponeAllTodos={handlePostponeAllTodos}
                 onAddImage={handleAddImage}
                 onDeleteImage={handleDeleteImage}
               />
@@ -444,6 +582,8 @@ export function App() {
         open={settingsModalOpen}
         theme={theme}
         onChangeTheme={setTheme}
+        autoRollover={autoRollover}
+        onChangeAutoRollover={handleChangeAutoRollover}
         diaryCount={dbCounts.diaryCount}
         todoCount={dbCounts.todoCount}
         imageCount={dbCounts.imageCount}

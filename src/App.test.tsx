@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { db } from './db/database';
-import { getTodayDateKey, parseDateKey } from './utils/date';
+import { addTodo, updateTodo } from './db/repository';
+import { getTodayDateKey, parseDateKey, shiftDateKey } from './utils/date';
 
 describe('V1 Calendar Todo Notebook App (IndexedDB-backed)', () => {
   beforeEach(async () => {
@@ -177,5 +178,53 @@ describe('V1 Calendar Todo Notebook App (IndexedDB-backed)', () => {
     expect(screen.queryByText('今日日记')).not.toBeInTheDocument();
     expect(screen.getByLabelText('日记内容').getAttribute('placeholder')).not.toContain('今天');
     expect(screen.getByLabelText('新增待办内容').getAttribute('placeholder')).not.toContain('今天');
+  });
+
+  it('auto-rolls over yesterday incomplete todos on startup and supports manual postpone & settings toggle', async () => {
+    const user = userEvent.setup();
+    const todayKey = getTodayDateKey();
+    const yesterdayKey = shiftDateKey(todayKey, -1);
+
+    // Seed yesterday with 1 completed and 1 incomplete todo
+    const done = await addTodo(yesterdayKey, '昨日已完成');
+    await updateTodo(done.id, { completed: true });
+    await addTodo(yesterdayKey, '浇花');
+
+    render(<App />);
+
+    // Startup auto-rollover toast appears and opens today's detail page
+    expect(await screen.findByText(/已自动将 1 条往期未完成待办顺延到今天/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '查看今天' }));
+
+    expect(await screen.findByText('浇花')).toBeInTheDocument();
+    expect(screen.queryByText('昨日已完成')).not.toBeInTheDocument();
+
+    // Add another todo and postpone individually + batch to tomorrow
+    await user.type(screen.getByLabelText('新增待办内容'), '泡脚');
+    await user.click(screen.getByRole('button', { name: '添加待办' }));
+    expect(await screen.findByText('泡脚')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '顺延到明天：浇花' }));
+    await waitFor(() => {
+      expect(screen.queryByText('浇花')).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: '顺延到明天' }));
+    await waitFor(() => {
+      expect(screen.queryByText('泡脚')).not.toBeInTheDocument();
+    });
+
+    // Jump to tomorrow via feedback button and verify both todos moved there
+    await user.click(screen.getByRole('button', { name: '去查看' }));
+    expect(await screen.findByText('浇花')).toBeInTheDocument();
+    expect(screen.getByText('泡脚')).toBeInTheDocument();
+
+    // Toggle auto-rollover off in Settings and verify localStorage persistence
+    await user.click(screen.getByRole('button', { name: '打开设置与备份' }));
+    const rolloverCheckbox = screen.getByLabelText(/未完成待办自动顺延到今天/);
+    expect(rolloverCheckbox).toBeChecked();
+    await user.click(rolloverCheckbox);
+    expect(rolloverCheckbox).not.toBeChecked();
+    expect(window.localStorage.getItem('q-notebook-auto-rollover')).toBe('false');
   });
 });
